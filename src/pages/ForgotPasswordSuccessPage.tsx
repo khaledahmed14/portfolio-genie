@@ -22,11 +22,11 @@ export default function ForgotPasswordSuccessPage() {
         </div>
 
         <h1 className="mb-2 text-3xl font-bold tracking-tight text-venom-text">
-          Reset your password
+          Password updated
         </h1>
 
         <p className="max-w-md text-sm text-venom-secondary">
-          Enter your account email and we'll send you recovery instructions.
+          Your account credentials have been successfully updated.
         </p>
       </div>
 
@@ -38,35 +38,25 @@ export default function ForgotPasswordSuccessPage() {
 
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-venom-text">
-              Check your inbox
+              Password changed successfully
             </h2>
 
             <p className="max-w-sm text-xs text-venom-secondary sm:text-sm">
-              If an account exists for{" "}
+              Your password for{" "}
               <span className="font-medium text-venom-gold">
-                {email || "your email address"}
-              </span>
-              , you'll get a reset link shortly.
+                {email || "your account"}
+              </span>{" "}
+              has been changed. You can now sign in with your new password.
             </p>
           </div>
 
           <Link
-            to="/forgot-password"
-            className="mt-2 text-xs font-semibold text-venom-gold transition-colors hover:text-venom-gold-hover hover:underline"
+            to="/"
+            className="mt-2 flex h-[46px] w-full max-w-xs items-center justify-center rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98]"
           >
-            Use a different email
+            Back to Sign In
           </Link>
         </div>
-      </div>
-
-      <div className="mt-2 text-center text-sm text-venom-secondary">
-        Remember your password?{" "}
-        <Link
-          to="/"
-          className="font-semibold text-venom-gold hover:text-venom-gold-hover hover:underline"
-        >
-          Back to Sign In
-        </Link>
       </div>
     </div>
   );

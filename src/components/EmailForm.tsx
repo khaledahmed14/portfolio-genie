@@ -81,21 +81,16 @@ export default function EmailForm() {
           />
         </div>
       </div>
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="w-3 h-3 rounded-full accent-amber-500 cursor-pointer"
-            name="remember-me"
-            id="check-input"
-          />
-          <label htmlFor="check-input" className="text-slate-300 font-semibold text-[13px] cursor-pointer">
-            Remember me
-          </label>
-        </div>
-        <span className="text-slate-400 font-normal text-[12px]">
-          Demo mode: any valid email works
-        </span>
+      <div className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="w-3 h-3 rounded-full accent-amber-500 cursor-pointer"
+          name="remember-me"
+          id="check-input"
+        />
+        <label htmlFor="check-input" className="text-slate-300 font-semibold text-[13px] cursor-pointer">
+          Remember me
+        </label>
       </div>
       <button
         type="submit"

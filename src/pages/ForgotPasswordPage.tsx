@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
     if (!trimmedEmail) return;
 
     const state: ForgotPasswordState = { email: trimmedEmail };
-    navigate("/forgot-password-success", { state });
+    navigate("/verify-passcode", { state });
   };
 
   return (
@@ -37,7 +37,7 @@ export default function ForgotPasswordPage() {
         </h1>
 
         <p className="max-w-md text-sm text-venom-secondary">
-          Enter your account email and we'll send you recovery instructions.
+          Enter your account email and we'll send you a verification passcode.
         </p>
       </div>
 
@@ -71,9 +71,9 @@ export default function ForgotPasswordPage() {
 
           <button
             type="submit"
-            className="mt-2 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98]"
+            className="mt-2 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98] cursor-pointer"
           >
-            Send Reset Instructions
+            Send Passcode
           </button>
         </form>
       </div>
