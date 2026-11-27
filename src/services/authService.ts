@@ -1,6 +1,5 @@
 import { setToken } from "../utils/storage";
 
-/** Demo auth. Replace with a real API call later. */
 export async function signIn(_email: string, _password: string): Promise<void> {
   setToken("demo-token-123");
 }
@@ -11,4 +10,8 @@ export async function signUp(
   _password: string
 ): Promise<void> {
   setToken("demo-token-123");
+}
+
+export async function signInWithGithub(_username: string): Promise<void> {
+  setToken("demo-github-token-123");
 }
