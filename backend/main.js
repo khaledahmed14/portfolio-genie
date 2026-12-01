@@ -7,6 +7,7 @@ const cookieParser = require("cookie-parser");
 
 const AppError = require("./utils/appError");
 const sendResponse = require("./utils/sendResponse");
+const portfolioRoutes = require("./routes/portfolioRoutes");
 
 dotenv.config({ path: path.join(__dirname, ".env") });
 
@@ -63,9 +64,7 @@ app.use("/api/v1/users", (_req, _res, next) => {
   next(new AppError("User routes not yet mounted", 501));
 });
 
-app.use("/api/v1/portfolio", (_req, _res, next) => {
-  next(new AppError("Portfolio routes not yet mounted", 501));
-});
+app.use("/api/v1/portfolio", portfolioRoutes);
 
 app.use((req, _res, next) => {
   next(new AppError(`Cannot find ${req.originalUrl} on this server`, 404));
