@@ -1,7 +1,5 @@
 const AppError = require("../utils/appError");
 
-const GEMINI_MODEL = "gemini-3.5-flash";
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const OPENAI_MODEL = "gpt-4o-mini";
 
@@ -28,7 +26,7 @@ function buildUserPrompt({ intake, config, repositories }) {
   return [
     `Name: ${intake.name}`,
     `Job title: ${intake.title}`,
-    `Bio: ${intake.bio}`,
+    `Bio: ${intake.bio || ""}`,
     `Skills: ${(intake.skills || []).join(", ")}`,
     `Links: email=${intake.email || ""}, linkedin=${intake.linkedin || ""}, twitter=${intake.twitter || ""}, website=${intake.website || ""}`,
     `Sections to include: ${sections.join(", ")}`,
@@ -51,30 +49,38 @@ function parseModelJson(text) {
   } catch (_err) {
     throw new AppError("AI returned an invalid response", 502);
   }
-  const { html, css, js, summary } = parsed;
+  const { html, css, js, summary } = parsed || {};
   if (![html, css, js, summary].every((v) => typeof v === "string")) {
     throw new AppError("AI response is missing html, css, js or summary", 502);
   }
   return { html, css, js, summary };
 }
 
-async function callGemini(userPrompt) {
-  const response = await fetch(
-    `${GEMINI_URL}?key=${process.env.GEMINI_API_KEY}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
+async function requestAI(provider, url, options) {
+  try {
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
+    if (!response.ok) {
+      throw new AppError(`${provider} API request failed (${response.status})`, 502);
     }
-  );
-  if (!response.ok) {
-    throw new AppError(`Gemini API request failed (${response.status})`, 502);
+    return await response.json();
+  } catch (err) {
+    if (err.isOperational) throw err;
+    throw new AppError(`${provider} API is unreachable or timed out`, 502);
   }
-  const data = await response.json();
+}
+
+async function callGemini(userPrompt) {
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const data = await requestAI("Gemini", `${url}?key=${process.env.GEMINI_API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: { responseMimeType: "application/json" },
+    }),
+  });
   const text =
     data.candidates &&
     data.candidates[0] &&
@@ -86,7 +92,7 @@ async function callGemini(userPrompt) {
 }
 
 async function callOpenAI(userPrompt) {
-  const response = await fetch(OPENAI_URL, {
+  const data = await requestAI("OpenAI", OPENAI_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -101,10 +107,6 @@ async function callOpenAI(userPrompt) {
       ],
     }),
   });
-  if (!response.ok) {
-    throw new AppError(`OpenAI API request failed (${response.status})`, 502);
-  }
-  const data = await response.json();
   const text =
     data.choices && data.choices[0] && data.choices[0].message.content;
   return parseModelJson(text);
@@ -118,7 +120,6 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-// Used when no API key is set, so the flow can be tested locally.
 function buildFallback({ intake, config, repositories }) {
   const dark = Boolean(config.toggles && config.toggles.darkByDefault);
   const skills = (intake.skills || [])
@@ -165,7 +166,10 @@ function preparePortfolioDeployment({ portfolioCode, repoName, intake }) {
   if (!portfolioCode || !portfolioCode.html) {
     throw new AppError("Generated portfolio code is required", 400);
   }
-  const safeRepo = String(repoName || "").trim();
+  const safeRepo = String(repoName || "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
   if (!safeRepo) throw new AppError("Repository name is required", 400);
 
   const githubUsername = (intake && intake.githubUsername) || "your-username";
@@ -195,7 +199,7 @@ ${portfolioCode.html}
       { path: "README.md", content: readme },
     ],
     // TODO: Connect real publishing with the GitHub API
-    previewUrl: `https://${githubUsername}.github.io/${safeRepo}`,
+    previewUrl: `https://${encodeURIComponent(githubUsername)}.github.io/${safeRepo}`,
   };
 }
 
