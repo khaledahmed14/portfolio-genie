@@ -8,6 +8,7 @@ const cookieParser = require("cookie-parser");
 const AppError = require("./utils/appError");
 const sendResponse = require("./utils/sendResponse");
 const portfolioRoutes = require("./routes/portfolioRoutes");
+const userRoutes = require("./routes/userRoutes");
 
 dotenv.config({ path: path.join(__dirname, ".env") });
 
@@ -60,10 +61,7 @@ app.use("/api/v1/auth", (_req, _res, next) => {
   next(new AppError("Auth routes not yet mounted", 501));
 });
 
-app.use("/api/v1/users", (_req, _res, next) => {
-  next(new AppError("User routes not yet mounted", 501));
-});
-
+app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/portfolio", portfolioRoutes);
 
 app.use((req, _res, next) => {
