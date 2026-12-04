@@ -12,7 +12,10 @@ const resetCodes = new Map();
 const isProd = process.env.NODE_ENV === "production";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-const normalizeEmail = (email) => String(email || "").toLowerCase().trim();
+const normalizeEmail = (email) =>
+  String(email || "")
+    .toLowerCase()
+    .trim();
 
 const cookieOptions = {
   httpOnly: true,
@@ -69,7 +72,7 @@ exports.login = async (req, res, next) => {
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
       process.env.JWT_SECRET || "dev_secret_key",
-      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
     );
 
     res.cookie("token", token, { ...cookieOptions, maxAge: SEVEN_DAYS_MS });
@@ -82,8 +85,6 @@ exports.login = async (req, res, next) => {
     next(err);
   }
 };
-
-// ================= logout =================
 exports.logout = (req, res, next) => {
   try {
     res.clearCookie("token", cookieOptions);
@@ -123,11 +124,19 @@ exports.forgotPassword = async (req, res, next) => {
 exports.verifyPasscode = (req, res, next) => {
   try {
     const email = normalizeEmail(req.body.email);
-    const { code } = req.body;
+    const passcode = req.body.passcode || req.body.code;
+
+    if (!email || !passcode) {
+      return next(new AppError("Email and passcode are required", 400));
+    }
 
     const record = resetCodes.get(email);
 
-    if (!record || record.code !== String(code) || Date.now() > record.expiresAt) {
+    if (
+      !record ||
+      record.code !== String(passcode) ||
+      Date.now() > record.expiresAt
+    ) {
       return next(new AppError("Invalid or expired code", 400));
     }
 
@@ -137,15 +146,17 @@ exports.verifyPasscode = (req, res, next) => {
     next(err);
   }
 };
-
-// ================= resetPassword =================
 exports.resetPassword = async (req, res, next) => {
   try {
     const email = normalizeEmail(req.body.email);
-    const { password, rePassword } = req.body;
+    const newPassword = req.body.newPassword || req.body.password;
+    const { rePassword } = req.body;
 
-    if (!password) return next(new AppError("Password is required", 400));
-    if (rePassword !== undefined && password !== rePassword) {
+    if (!email || !newPassword) {
+      return next(new AppError("Email and newPassword are required", 400));
+    }
+
+    if (rePassword !== undefined && newPassword !== rePassword) {
       return next(new AppError("Passwords do not match", 400));
     }
 
@@ -154,7 +165,7 @@ exports.resetPassword = async (req, res, next) => {
       return next(new AppError("Passcode not verified or expired", 400));
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     const user = users.find((u) => u.email === email);
     if (user) user.password = hashedPassword;
