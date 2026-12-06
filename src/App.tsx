@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
 import AppLayout from "./layouts/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import PublicOnlyRoute from "./components/PublicOnlyRoute";
 import AuthPage from "./pages/AuthPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import VerifyPasscodePage from "./pages/VerifyPasscodePage";
@@ -13,15 +14,23 @@ import PreviewPage from "./pages/PreviewPage";
 import { ThemeProvider } from "./context/ThemeContext";
 import { PortfolioConfigProvider } from "./context/PortfolioConfigContext";
 import { IntakeProvider } from "./context/IntakeContext";
+import { GithubDataProvider } from "./context/GithubDataContext";
+import { AuthProvider } from "./context/AuthContext";
+import { PortfolioProvider } from "./context/PortfolioContext";
 
 const router = createBrowserRouter([
   {
     path: "/",
     element: <AppLayout />,
     children: [
-      { index: true, element: <AuthPage /> },
-      { path: "auth", element: <AuthPage /> },
-      { path: "signup", element: <SignUpPage /> },
+      {
+        element: <PublicOnlyRoute />,
+        children: [
+          { index: true, element: <AuthPage /> },
+          { path: "auth", element: <AuthPage /> },
+          { path: "signup", element: <SignUpPage /> },
+        ],
+      },
       { path: "forgot-password", element: <ForgotPasswordPage /> },
       { path: "verify-passcode", element: <VerifyPasscodePage /> },
       { path: "change-password", element: <ChangePasswordPage /> },
@@ -44,7 +53,13 @@ export default function App() {
     <ThemeProvider>
       <PortfolioConfigProvider>
         <IntakeProvider>
-          <RouterProvider router={router} />
+          <GithubDataProvider>
+            <AuthProvider>
+              <PortfolioProvider>
+                <RouterProvider router={router} />
+              </PortfolioProvider>
+            </AuthProvider>
+          </GithubDataProvider>
         </IntakeProvider>
       </PortfolioConfigProvider>
     </ThemeProvider>

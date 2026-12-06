@@ -5,19 +5,33 @@ import logo from "../assets/logo.png";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEnvelope } from "@fortawesome/free-regular-svg-icons";
 import type { ForgotPasswordState } from "../types/portfolio";
+import { forgotPassword } from "../services/authService";
+import { errorMessage } from "../services/apiClient";
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState<string>("");
+  const [error, setError] = useState<string>("");
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
+    setError("");
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return;
 
-    const state: ForgotPasswordState = { email: trimmedEmail };
-    navigate("/verify-passcode", { state });
+    setLoading(true);
+    try {
+      // Same answer whether or not the account exists (the server never reveals that).
+      await forgotPassword(trimmedEmail);
+      const state: ForgotPasswordState = { email: trimmedEmail };
+      navigate("/verify-passcode", { state });
+    } catch (err) {
+      setError(errorMessage(err, "Could not send the passcode. Please try again."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -43,6 +57,15 @@ export default function ForgotPasswordPage() {
 
       <div className="mx-auto w-full max-w-lg rounded-2xl border border-venom-border bg-venom-card/90 p-6 shadow-xl backdrop-blur-md">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-950/50 py-2 px-3 text-center text-xs font-medium text-red-400"
+            >
+              {error}
+            </div>
+          )}
+
           <div className="flex flex-col gap-2 text-left">
             <label
               htmlFor="recovery-email"
@@ -61,6 +84,7 @@ export default function ForgotPasswordPage() {
                 id="recovery-email"
                 type="email"
                 value={email}
+                autoComplete="email"
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.dev"
                 required
@@ -71,9 +95,10 @@ export default function ForgotPasswordPage() {
 
           <button
             type="submit"
-            className="mt-2 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98] cursor-pointer"
+            disabled={loading}
+            className="disabled:opacity-50 disabled:cursor-not-allowed mt-2 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98] cursor-pointer"
           >
-            Send Passcode
+            {loading ? "Sending..." : "Send Passcode"}
           </button>
         </form>
       </div>

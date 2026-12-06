@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useIntake } from "../context/IntakeContext";
 import { usePortfolioConfig } from "../context/PortfolioConfigContext";
-import { fetchGithubProfile } from "../services/githubService";
+import { useGithubData, useGithubFor } from "../context/GithubDataContext";
+import ThemeColors from "./ThemeColors";
 import { clamp } from "../utils/validators";
 import type {
   PortfolioConfig,
@@ -45,35 +46,18 @@ export default function Arrangesettings() {
   const { intake } = useIntake();
   const { config, setConfig } = usePortfolioConfig();
   const { sections, projectCount: count, toggles } = config;
-  const [repoTotal, setRepoTotal] = useState<number>(0);
-
   const profileInput = intake.profileUrl.trim();
+  const { load } = useGithubData();
+  const { repositories } = useGithubFor(profileInput);
+  const repoTotal = repositories.length;
 
+  // One shared, de-duplicated fetch: the live preview and the generate step reuse it.
   useEffect(() => {
-    if (!profileInput) {
-      setRepoTotal(0);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const data = await fetchGithubProfile(profileInput);
-        if (!cancelled) {
-          setRepoTotal(data.repositories.length);
-        }
-      } catch {
-        if (!cancelled) {
-          setRepoTotal(0);
-        }
-      }
-    }, 400);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [profileInput]);
+    if (!profileInput) return;
+    load(profileInput).catch(() => {
+      /* the live preview shows the error message */
+    });
+  }, [profileInput, load]);
 
   const maxAvailable = repoTotal > 0 ? Math.min(MAX_PROJECTS, repoTotal) : 0;
   const effectiveCount =
@@ -380,6 +364,12 @@ export default function Arrangesettings() {
           ))}
         </div>
       </section>
+      <ThemeColors
+        primary={config.primaryColor}
+        secondary={config.secondaryColor}
+        background={config.backgroundColor}
+        onChange={(patch) => setConfig((prev: PortfolioConfig) => ({ ...prev, ...patch }))}
+      />
     </div>
   );
 }

@@ -1,14 +1,35 @@
 import { Link } from "react-router-dom";
 import AuthHero from "../components/AuthHero";
-import GitHubBtn from "../components/GithubBtn";
+import { useAuth } from "../context/AuthContext";
 import EmailForm from "../components/EmailForm";
 
+const FEATURE_CHIPS = ["github.com/you", "AI SEO copy", "1-click deploy"];
+
 export default function AuthPage() {
+  const { sessionExpired } = useAuth();
+
   return (
     <div className="flex w-full max-w-2xl flex-1 flex-col items-center justify-between text-center transition-colors duration-300">
       <div className="flex flex-col items-center justify-center w-full">
         <AuthHero />
-        <GitHubBtn />
+        <div className="flex w-full max-w-[470px] flex-wrap items-center justify-center gap-2">
+          {FEATURE_CHIPS.map((chip) => (
+            <span
+              key={chip}
+              className="flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-[20px] border border-amber-500/30 bg-black dark:bg-black/80 px-3 text-[13px] font-medium leading-[155%] text-amber-300 [font-family:'JetBrains_Mono',monospace]"
+            >
+              {chip}
+            </span>
+          ))}
+        </div>
+        {sessionExpired && (
+          <div
+            role="alert"
+            className="mt-4 w-full max-w-[470px] rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-venom-gold"
+          >
+            Your session expired. Please sign in again.
+          </div>
+        )}
         <div className="mt-6 text-start w-full">
           <EmailForm />
         </div>
@@ -30,18 +51,10 @@ export default function AuthPage() {
       </div>
 
       <div className="flex flex-col items-center justify-center gap-4 pt-12 text-center w-full">
-        <div className="flex items-center gap-2 rounded-full border border-amber-500/30 bg-venom-card px-4 py-1.5 text-xs text-venom-secondary shadow-lg backdrop-blur-md">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
-          </span>
-          <span>
-            Over <strong className="font-semibold text-amber-500">12,000+</strong> developer portfolios generated this month
-          </span>
-        </div>
+        
 
         <p className="max-w-xl px-4 text-[11px] leading-relaxed text-venom-muted">
-          PortfolioGenie demo environment. Everything runs in your browser, nothing is uploaded and no real deployment is created.
+          Your portfolio is generated on our server and only becomes public when you deploy it. You can take it offline at any time.
         </p>
       </div>
     </div>

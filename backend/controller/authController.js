@@ -1,179 +1,158 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
+const config = require("../config/env");
 const AppError = require("../utils/appError");
 const sendResponse = require("../utils/sendResponse");
 const sendEmail = require("../services/sendEmail");
-const { resetPasswordTemplate } = require("../templates/emailTemplates");
+const { resetPasswordTemplate, resetPasswordText } = require("../templates/emailTemplates");
+const { issueCode, verifyCode, redeemCode, discardCode } = require("../services/resetCodeService");
+const User = require("../model/userModel");
 
-const users = [];
-const resetCodes = new Map();
-
-const isProd = process.env.NODE_ENV === "production";
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-const normalizeEmail = (email) =>
-  String(email || "")
-    .toLowerCase()
-    .trim();
+// Request bodies are validated by Joi (see validators/authValidator.js and
+// routes/authRoutes.js) before these handlers run: emails arrive trimmed and
+// lowercased, and aliases (code, password) are already mapped to passcode/newPassword.
 
 const cookieOptions = {
   httpOnly: true,
-  secure: isProd,
-  sameSite: isProd ? "none" : "lax",
+  secure: config.isProd,
+  sameSite: config.cookie.sameSite,
 };
 
-const toSafeUser = (user) => {
-  const { password, ...safeUser } = user;
-  return safeUser;
+// Compared against when the email is unknown, so login takes the same time either way.
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", config.bcryptRounds);
+
+const INVALID_CODE = "Invalid or expired code";
+
+const signToken = (user) =>
+  jwt.sign({ id: user.id }, config.jwt.secret, {
+    algorithm: "HS256",
+    expiresIn: config.jwt.expiresIn,
+  });
+
+// The token travels ONLY in the HttpOnly cookie, never in the JSON body.
+const startSession = (res, user, statusCode, message) => {
+  const token = signToken(user);
+  const { exp } = jwt.decode(token);
+  res.cookie("token", token, { ...cookieOptions, expires: new Date(exp * 1000) });
+  return sendResponse(res, statusCode, message, { user });
 };
 
 exports.register = async (req, res, next) => {
   try {
-    const { name, password } = req.body;
-    const email = normalizeEmail(req.body.email);
+    const { name, email, password } = req.body;
+    const passwordHash = await bcrypt.hash(password, config.bcryptRounds);
 
-    if (!name || !email || !password) {
-      return next(new AppError("name, email and password are required", 400));
+    let user;
+    try {
+      user = await User.create({ name, email, passwordHash });
+    } catch (err) {
+      // Unique index on email: also covers two simultaneous sign-ups.
+      if (err.code === 11000) return next(new AppError("Email is already registered", 409));
+      throw err;
     }
 
-    if (users.find((u) => u.email === email)) {
-      return next(new AppError("Email is already registered", 409));
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const user = {
-      id: String(users.length + 1),
-      name,
-      email,
-      password: hashedPassword,
-      role: "user",
-    };
-    users.push(user);
-
-    sendResponse(res, 201, "Account created successfully", toSafeUser(user));
+    return startSession(res, user, 201, "Account created successfully");
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
 exports.login = async (req, res, next) => {
   try {
-    const { password } = req.body;
-    const email = normalizeEmail(req.body.email);
+    const { email, password } = req.body;
 
-    const user = users.find((u) => u.email === email);
+    const user = await User.findOne({ email }).select("+passwordHash");
+    const passwordOk = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user || !passwordOk) {
       return next(new AppError("Invalid email or password", 401));
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || "dev_secret_key",
-      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
-    );
+    await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
 
-    res.cookie("token", token, { ...cookieOptions, maxAge: SEVEN_DAYS_MS });
-
-    sendResponse(res, 200, "Logged in successfully", {
-      user: toSafeUser(user),
-      token,
-    });
+    return startSession(res, user, 200, "Logged in successfully");
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
-exports.logout = (req, res, next) => {
+
+exports.logout = (_req, res, next) => {
   try {
     res.clearCookie("token", cookieOptions);
-    sendResponse(res, 200, "Logged out successfully");
+    return sendResponse(res, 200, "Logged out successfully");
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
+// Always answers 200 with the same message, so the endpoint can't be used to find
+// out which emails are registered. A code is only generated and e-mailed when the
+// account exists (no mail is ever sent to arbitrary addresses).
 exports.forgotPassword = async (req, res, next) => {
   try {
-    const email = normalizeEmail(req.body.email);
-    if (!email) return next(new AppError("Email is required", 400));
+    const { email } = req.body;
+    const user = await User.findOne({ email });
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    if (user) {
+      const code = await issueCode(user); // null while the resend cooldown is active
+      if (code) {
+        try {
+          await sendEmail({
+            to: user.email,
+            subject: "Password Reset Code",
+            html: resetPasswordTemplate(code, user.name),
+            text: resetPasswordText(code),
+          });
+        } catch (mailError) {
+          console.error("[forgotPassword] could not send reset email:", mailError.message);
+          await discardCode(user); // let the user retry immediately
+        }
+      }
+    }
 
-    resetCodes.set(email, {
-      code,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      verified: false,
-    });
-
-    const user = users.find((u) => u.email === email);
-
-    await sendEmail({
-      to: email,
-      subject: "Password Reset Code",
-      html: resetPasswordTemplate(code, user ? user.name : ""),
-    });
-
-    sendResponse(res, 200, "Verification code sent to email");
+    return sendResponse(
+      res,
+      200,
+      "If an account exists for that email, a verification code has been sent"
+    );
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-exports.verifyPasscode = (req, res, next) => {
+// Lets the UI confirm the code before showing the "new password" screen.
+// It does not use the code up: reset-password checks the code again.
+exports.verifyPasscode = async (req, res, next) => {
   try {
-    const email = normalizeEmail(req.body.email);
-    const passcode = req.body.passcode || req.body.code;
+    const { email, passcode } = req.body;
+    const user = await User.findOne({ email });
 
-    if (!email || !passcode) {
-      return next(new AppError("Email and passcode are required", 400));
+    if (!user || !(await verifyCode(user, passcode))) {
+      return next(new AppError(INVALID_CODE, 400));
     }
 
-    const record = resetCodes.get(email);
-
-    if (
-      !record ||
-      record.code !== String(passcode) ||
-      Date.now() > record.expiresAt
-    ) {
-      return next(new AppError("Invalid or expired code", 400));
-    }
-
-    record.verified = true;
-    sendResponse(res, 200, "Passcode verified successfully");
+    return sendResponse(res, 200, "Passcode verified successfully");
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
+
 exports.resetPassword = async (req, res, next) => {
   try {
-    const email = normalizeEmail(req.body.email);
-    const newPassword = req.body.newPassword || req.body.password;
-    const { rePassword } = req.body;
+    const { email, passcode, newPassword } = req.body;
+    const user = await User.findOne({ email });
 
-    if (!email || !newPassword) {
-      return next(new AppError("Email and newPassword are required", 400));
+    // The code must be presented again here and is burned on success.
+    if (!user || !(await redeemCode(user, passcode))) {
+      return next(new AppError(INVALID_CODE, 400));
     }
 
-    if (rePassword !== undefined && newPassword !== rePassword) {
-      return next(new AppError("Passwords do not match", 400));
-    }
+    const passwordHash = await bcrypt.hash(newPassword, config.bcryptRounds);
+    await User.updateOne({ _id: user._id }, { passwordHash, passwordChangedAt: new Date() });
 
-    const record = resetCodes.get(email);
-    if (!record || record.verified !== true || Date.now() > record.expiresAt) {
-      return next(new AppError("Passcode not verified or expired", 400));
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    const user = users.find((u) => u.email === email);
-    if (user) user.password = hashedPassword;
-
-    resetCodes.delete(email);
-
-    sendResponse(res, 200, "Password reset successfully");
+    return sendResponse(res, 200, "Password reset successfully");
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };

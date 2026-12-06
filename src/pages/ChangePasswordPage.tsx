@@ -1,28 +1,38 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faLock } from "@fortawesome/free-solid-svg-icons";
+import { faEye, faEyeSlash, faLock } from "@fortawesome/free-solid-svg-icons";
 import logo from "../assets/logo.png";
 import type { ForgotPasswordState } from "../types/portfolio";
+import { resetPassword } from "../services/authService";
+import { errorMessage } from "../services/apiClient";
+import { PASSWORD_MAX, PASSWORD_MIN, validateNewPassword } from "../utils/validators";
+
+const inputClass =
+  "w-full bg-transparent text-sm text-venom-text outline-none placeholder:text-venom-muted [-webkit-autofill]:[box-shadow:0_0_0_1000px_var(--color-venom-input)_inset] [-webkit-autofill]:[-webkit-text-fill-color:var(--color-venom-text)]";
 
 export default function ChangePasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as ForgotPasswordState | null;
   const email = state?.email?.trim() || "";
+  const passcode = state?.passcode?.trim() || "";
 
   const [password, setPassword] = useState<string>("");
   const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     setError("");
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    const problem = validateNewPassword(password);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -32,9 +42,19 @@ export default function ChangePasswordPage() {
     }
 
     setSubmitting(true);
-    const nextState: ForgotPasswordState = { email };
-    navigate("/forgot-password-success", { state: nextState });
+    try {
+      await resetPassword({ email, passcode, newPassword: password, confirmPassword });
+      const nextState: ForgotPasswordState = { email };
+      navigate("/forgot-password-success", { state: nextState, replace: true });
+    } catch (err) {
+      setError(errorMessage(err, "Could not change your password. Please try again."));
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  // Reached without going through the previous steps (e.g. typed the URL): start over.
+  if (!email || !passcode) return <Navigate to="/forgot-password" replace />;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 transition-colors duration-300">
@@ -83,13 +103,25 @@ export default function ChangePasswordPage() {
 
               <input
                 id="new-password-input"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 value={password}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder={`${PASSWORD_MIN}–${PASSWORD_MAX} characters`}
                 required
-                className="w-full bg-transparent text-sm text-venom-text outline-none placeholder:text-venom-muted"
+                className={inputClass}
               />
+
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="text-venom-muted hover:text-venom-gold transition-colors cursor-pointer shrink-0"
+              >
+                <FontAwesomeIcon icon={showPassword ? faEyeSlash : faEye} className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
@@ -109,13 +141,28 @@ export default function ChangePasswordPage() {
 
               <input
                 id="confirm-new-password-input"
-                type="password"
+                type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
                 required
-                className="w-full bg-transparent text-sm text-venom-text outline-none placeholder:text-venom-muted"
+                className={inputClass}
               />
+
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                aria-pressed={showConfirmPassword}
+                className="text-venom-muted hover:text-venom-gold transition-colors cursor-pointer shrink-0"
+              >
+                <FontAwesomeIcon
+                  icon={showConfirmPassword ? faEyeSlash : faEye}
+                  className="w-4 h-4"
+                />
+              </button>
             </div>
           </div>
 

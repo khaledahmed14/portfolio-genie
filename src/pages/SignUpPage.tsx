@@ -4,38 +4,54 @@ import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/logo.png";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEnvelope } from "@fortawesome/free-regular-svg-icons";
-import { faLock, faUser } from "@fortawesome/free-solid-svg-icons";
-import { faGithub } from "@fortawesome/free-brands-svg-icons";
-import { signUp } from "../services/authService";
+import { faEye, faEyeSlash, faLock, faUser } from "@fortawesome/free-solid-svg-icons";
+import { useAuth } from "../context/AuthContext";
+import { errorMessage } from "../services/apiClient";
+import {
+  NAME_MAX,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  validateName,
+  validateNewPassword,
+} from "../utils/validators";
+
+const inputClass =
+  "w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500 [-webkit-autofill]:[box-shadow:0_0_0_1000px_#020617_inset] [-webkit-autofill]:[-webkit-text-fill-color:#f1f5f9]";
 
 export default function SignUpPage() {
   const navigate = useNavigate();
+  const { register } = useAuth();
   const [name, setName] = useState<string>("");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+
   const handleSubmit = async (
     e: FormEvent<HTMLFormElement>
   ): Promise<void> => {
     e.preventDefault();
     setError("");
+
+    const problem = validateName(name) ?? validateNewPassword(password);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match!");
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
-      return;
-    }
     setLoading(true);
     try {
-      await signUp(name, email, password);
-      navigate("/intake");
-    } catch {
-      setError("Sign up failed. Please try again.");
+      await register({ name, email, password, confirmPassword });
+      navigate("/intake", { replace: true });
+    } catch (err) {
+      setError(errorMessage(err, "Sign up failed. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -85,8 +101,10 @@ export default function SignUpPage() {
                 name="name"
                 id="name-input"
                 value={name}
+                autoComplete="name"
+                maxLength={NAME_MAX}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500"
+                className={inputClass}
                 placeholder="Ada Lovelace"
                 required
               />
@@ -106,8 +124,9 @@ export default function SignUpPage() {
                 name="Email"
                 id="email-input"
                 value={email}
+                autoComplete="email"
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500"
+                className={inputClass}
                 placeholder="you@company.dev"
                 required
               />
@@ -123,15 +142,26 @@ export default function SignUpPage() {
                 <FontAwesomeIcon icon={faLock} className="w-4 h-4 text-amber-500/70" />
               </span>
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 name="password"
                 id="password-input"
                 value={password}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500"
-                placeholder="At least 6 characters"
+                className={inputClass}
+                placeholder={`${PASSWORD_MIN}–${PASSWORD_MAX} characters`}
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="text-slate-400 hover:text-amber-400 transition-colors cursor-pointer shrink-0"
+              >
+                <FontAwesomeIcon icon={showPassword ? faEyeSlash : faEye} className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
@@ -144,15 +174,29 @@ export default function SignUpPage() {
                 <FontAwesomeIcon icon={faLock} className="w-4 h-4 text-amber-500/70" />
               </span>
               <input
-                type="password"
+                type={showConfirmPassword ? "text" : "password"}
                 name="confirm_password"
                 id="confpassword-input"
                 value={confirmPassword}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500"
+                className={inputClass}
                 placeholder="Re-enter your password"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                aria-pressed={showConfirmPassword}
+                className="text-slate-400 hover:text-amber-400 transition-colors cursor-pointer shrink-0"
+              >
+                <FontAwesomeIcon
+                  icon={showConfirmPassword ? faEyeSlash : faEye}
+                  className="w-4 h-4"
+                />
+              </button>
             </div>
           </div>
 
@@ -162,23 +206,6 @@ export default function SignUpPage() {
             className="group flex h-[49px] w-full items-center justify-center gap-2 rounded-xl border border-amber-500 bg-amber-500 px-6 text-[15px] font-bold leading-[155%] text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.3)] transition-all duration-300 hover:-translate-y-1 hover:border-amber-400 hover:bg-amber-400 hover:shadow-[0_0_28px_rgba(245,158,11,0.5)] active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span>{loading ? "Creating Account..." : "Create Account"}</span>
-          </button>
-
-          <div className="flex w-full items-center gap-3">
-            <div className="h-px flex-1 bg-slate-800" />
-            <span className="whitespace-nowrap text-[9px] font-medium text-slate-500">OR</span>
-            <div className="h-px flex-1 bg-slate-800" />
-          </div>
-
-          <button
-            type="button"
-            className="group flex h-[49px] w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-slate-50 dark:bg-slate-900 px-6 text-[15px] font-bold leading-[155%] text-slate-950 dark:text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:border-amber-400 hover:bg-amber-500 hover:text-slate-950 hover:shadow-[0_0_28px_rgba(245,158,11,0.5)] active:translate-y-0 active:scale-[0.98]"
-          >
-            <FontAwesomeIcon
-              icon={faGithub}
-              className="h-[22px] w-[22px] shrink-0 transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-110"
-            />
-            <span>Sign in with GitHub</span>
           </button>
         </form>
 

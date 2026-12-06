@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import type { ComponentType, FormEvent } from "react";
 import { useIntake } from "../context/IntakeContext";
 import { usePortfolioConfig } from "../context/PortfolioConfigContext";
-import { fetchGithubProfile } from "../services/githubService";
+import { useGithubData, useGithubFor } from "../context/GithubDataContext";
+import { lighten, readableOn, toRgba } from "../utils/colors";
 import { formatStars } from "../utils/validators";
 import { getInitials, toMailto, toSafeUrl, toSocialUrl } from "../utils/Links";
 import type {
   ContactLink,
   IntakeData,
   PortfolioToggles,
-  Repository,
   SectionProps,
 } from "../types/portfolio";
 
@@ -24,6 +25,17 @@ const PLACEHOLDER_ROLE = "Your professional title";
 const PLACEHOLDER_BIO =
   "Write a short bio in the Intake step and it will appear here instantly.";
 
+const DEFAULT_BACKGROUND = "#0B0F19";
+
+function isSafeAvatarSrc(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  return Boolean(toSafeUrl(trimmed));
+}
+
 interface SectionHeaderProps {
   number: number;
   title: string;
@@ -34,7 +46,7 @@ function SectionHeader({ number, title, meta }: SectionHeaderProps) {
   return (
     <div className="mb-4 flex min-w-0 items-center gap-3">
       <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-venom-gold text-xs font-semibold text-slate-950 shadow-md ${mainFont}`}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-venom-gold text-xs font-semibold text-[var(--pf-on-primary)] shadow-md ${mainFont}`}
       >
         {number}
       </span>
@@ -57,14 +69,23 @@ function HeroSection({ number }: SectionProps) {
   const name = intake.name.trim() || PLACEHOLDER_NAME;
   const role = intake.title.trim() || PLACEHOLDER_ROLE;
   const mail = toMailto(intake.email);
+  const avatarSrc = isSafeAvatarSrc(intake.avatarUrl) ? intake.avatarUrl.trim() : "";
 
   return (
     <section className={sectionClass}>
       <SectionHeader number={number} title="Hero / Intro" meta="top of page" />
       <div className="flex flex-col gap-3 pl-1 sm:flex-row sm:items-center sm:gap-3 sm:pl-9">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center self-start rounded-full bg-venom-gold text-xs font-bold text-slate-950 shadow-gold-glow-sm sm:self-center">
-          {getInitials(intake.name)}
-        </div>
+        {avatarSrc ? (
+          <img
+            src={avatarSrc}
+            alt={`${name} avatar`}
+            className="h-12 w-12 shrink-0 self-start rounded-full border border-venom-border object-cover shadow-gold-glow-sm sm:self-center"
+          />
+        ) : (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center self-start rounded-full bg-venom-gold text-xs font-bold text-[var(--pf-on-primary)] shadow-gold-glow-sm sm:self-center">
+            {getInitials(intake.name)}
+          </div>
+        )}
         <div className="min-w-0">
           <h3 className="text-[14px] font-semibold leading-5 text-venom-text">{name}</h3>
           <p className="mt-1 text-xs leading-4 text-venom-muted">{role}</p>
@@ -108,48 +129,16 @@ function AboutSection({ number }: SectionProps) {
 
 function ProjectsSection({ number, projectCount, toggles }: SectionProps) {
   const { intake } = useIntake();
-  const [repos, setRepos] = useState<Repository[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
-
   const profileInput = intake.profileUrl.trim();
+  const { load } = useGithubData();
+  const { repositories: repos, loading, error } = useGithubFor(profileInput);
 
   useEffect(() => {
-    if (!profileInput) {
-      setRepos([]);
-      setError("");
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await fetchGithubProfile(profileInput);
-        if (!cancelled) {
-          setRepos(data.repositories);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRepos([]);
-          setError(
-            err instanceof Error ? err.message : "Could not load GitHub projects."
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }, 400);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [profileInput]);
+    if (!profileInput) return;
+    load(profileInput).catch(() => {
+      /* shown below through `error` */
+    });
+  }, [profileInput, load]);
 
   const visibleRepos = [...repos]
     .sort((a, b) => b.stars - a.stars)
@@ -197,7 +186,7 @@ function ProjectsSection({ number, projectCount, toggles }: SectionProps) {
               )}
               {toggles.showBadges && (
                 <span
-                  className={`mt-2 inline-flex rounded-full bg-venom-gold/15 px-2.5 py-1 text-[11px] leading-4 text-venom-gold ${monoFont}`}
+                  className={`mt-2 inline-flex rounded-full bg-[var(--pf-secondary)] px-2.5 py-1 text-[11px] leading-4 text-[var(--pf-on-secondary)] ${monoFont}`}
                 >
                   {repo.language}
                 </span>
@@ -275,7 +264,7 @@ function SkillsSection({ number }: SectionProps) {
               {skills.map((skill, i) => (
                 <span
                   key={`${skill}-${i}`}
-                  className={`rounded-full border border-venom-border bg-venom-gold/10 px-2.5 py-1.5 text-[10px] text-venom-gold ${monoFont}`}
+                  className={`rounded-full border border-venom-border bg-[var(--pf-secondary)] px-2.5 py-1.5 text-[10px] text-[var(--pf-on-secondary)] ${monoFont}`}
                 >
                   {skill}
                 </span>
@@ -411,7 +400,7 @@ function ContactSection({ number, toggles }: SectionProps) {
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              className="rounded-xl bg-venom-gold px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-venom-gold-hover cursor-pointer"
+              className="rounded-xl bg-venom-gold px-4 py-2 text-xs font-semibold text-[var(--pf-on-primary)] transition hover:bg-venom-gold-hover cursor-pointer"
             >
               Send message
             </button>
@@ -442,8 +431,28 @@ export default function LiveStructure() {
   const toggles: PortfolioToggles = config.toggles;
   const visible = sections.filter((s) => s.enabled);
 
+  // The chosen colors apply inside this preview only. Tailwind's venom-gold utilities read
+  // --color-venom-gold, so that variable is overridden here, not just --gold-primary.
+  const primary = config.primaryColor;
+  const secondary = config.secondaryColor;
+  const background = config.backgroundColor || DEFAULT_BACKGROUND;
+  const onBackground = readableOn(background);
+  const themeVars = {
+    "--color-venom-gold": primary,
+    "--color-venom-gold-hover": lighten(primary, 0.2),
+    "--gold-primary": primary,
+    "--gold-hover": lighten(primary, 0.2),
+    "--gold-glow": toRgba(primary, 0.35),
+    "--pf-secondary": secondary,
+    "--pf-background": background,
+    "--pf-on-primary": readableOn(primary),
+    "--pf-on-secondary": readableOn(secondary),
+    "--pf-on-background": onBackground,
+  } as CSSProperties;
+
   return (
     <div
+      style={themeVars}
       className={`w-full rounded-[24px] border border-venom-border bg-venom-card backdrop-blur-md p-4 text-venom-text shadow-xl sm:p-6 transition-colors duration-300 ${mainFont}`}
     >
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -462,7 +471,10 @@ export default function LiveStructure() {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-[14px] border border-venom-border bg-venom-input p-3 sm:p-4">
+      <div
+        style={{ backgroundColor: background, color: onBackground }}
+        className="space-y-3 rounded-[14px] border border-venom-border p-3 sm:p-4 transition-colors duration-300"
+      >
         {visible.length === 0 ? (
           <p className="py-10 text-center text-xs text-venom-muted">
             All sections are hidden. Enable at least one section to see the preview.

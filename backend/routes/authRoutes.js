@@ -1,13 +1,42 @@
 const express = require("express");
 const authController = require("../controller/authController");
+const validate = require("../middlewares/validateMiddleware");
+const {
+  loginLimiter,
+  registerLimiter,
+  forgotPasswordLimiter,
+  codeCheckLimiter,
+} = require("../middlewares/rateLimiters");
+const {
+  registerSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  verifyPasscodeSchema,
+  resetPasswordSchema,
+} = require("../validators/authValidator");
 
 const router = express.Router();
 
-router.post("/register", authController.register);
-router.post("/login", authController.login);
+router.post("/register", registerLimiter, validate(registerSchema), authController.register);
+router.post("/login", loginLimiter, validate(loginSchema), authController.login);
 router.post("/logout", authController.logout);
-router.post("/forgot-password", authController.forgotPassword);
-router.post("/verify-passcode", authController.verifyPasscode);
-router.post("/reset-password", authController.resetPassword);
+router.post(
+  "/forgot-password",
+  forgotPasswordLimiter,
+  validate(forgotPasswordSchema),
+  authController.forgotPassword
+);
+router.post(
+  "/verify-passcode",
+  codeCheckLimiter,
+  validate(verifyPasscodeSchema),
+  authController.verifyPasscode
+);
+router.post(
+  "/reset-password",
+  codeCheckLimiter,
+  validate(resetPasswordSchema),
+  authController.resetPassword
+);
 
 module.exports = router;

@@ -1,73 +1,215 @@
+const crypto = require("crypto");
 const AppError = require("../utils/appError");
 const sendResponse = require("../utils/sendResponse");
-const {
-  generatePortfolioCode,
-  preparePortfolioDeployment,
-} = require("../services/aiGeneratorService");
+const Portfolio = require("../model/portfolioModel");
+const { generatePortfolioCode } = require("../services/aiGeneratorService");
+const { withConfigDefaults } = require("../services/portfolioDefaults");
+const { toClient } = require("../services/portfolioPresenter");
 
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const MAX_PORTFOLIOS_PER_USER = 10;
 
+// Always scoped to the logged-in user. Someone else's id looks exactly like a missing one.
+async function findOwned(req) {
+  const portfolio = await Portfolio.findOne({ _id: req.params.id, userId: req.user.id });
+  if (!portfolio) throw new AppError("Portfolio not found", 404);
+  return portfolio;
+}
+
+const makeSlug = (name) => {
+  const base =
+    String(name || "")
+      .normalize("NFKD")
+      .replace(/[^\u0020-\u007E]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30) || "portfolio";
+  return `${base}-${crypto.randomBytes(3).toString("hex")}`;
+};
+
+// POST /portfolio   body: { title?, intake, config?, repositories? }
+async function createPortfolio(req, res, next) {
+  try {
+    const count = await Portfolio.countDocuments({ userId: req.user.id });
+    if (count >= MAX_PORTFOLIOS_PER_USER) {
+      return next(new AppError(`You can have at most ${MAX_PORTFOLIOS_PER_USER} portfolios`, 409));
+    }
+
+    const { title, intake, config, repositories } = req.body;
+    const portfolio = await Portfolio.create({
+      userId: req.user.id,
+      title: title || intake.name || "",
+      intake,
+      config: withConfigDefaults(config),
+      repositories: repositories || [],
+    });
+
+    return sendResponse(res, 201, "Portfolio created", { portfolio: toClient(portfolio) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// GET /portfolio
+async function listPortfolios(req, res, next) {
+  try {
+    const items = await Portfolio.find({ userId: req.user.id }).sort({ updatedAt: -1 });
+    return sendResponse(res, 200, "Portfolios fetched", { portfolios: items.map((p) => toClient(p)) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// GET /portfolio/:id
+async function getPortfolio(req, res, next) {
+  try {
+    const portfolio = await findOwned(req);
+    return sendResponse(res, 200, "Portfolio fetched", {
+      portfolio: toClient(portfolio, { withDocument: true }),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// PUT /portfolio/:id   body: any of { title, intake, config, repositories }
+// Editing never touches the live site: only publish does.
+async function updatePortfolio(req, res, next) {
+  try {
+    const portfolio = await findOwned(req);
+    const { title, intake, config, repositories } = req.body;
+
+    if (title !== undefined) portfolio.title = title;
+    if (intake !== undefined) portfolio.intake = intake;
+    if (config !== undefined) portfolio.config = withConfigDefaults(config);
+    if (repositories !== undefined) portfolio.repositories = repositories;
+    portfolio.markModified("intake");
+    portfolio.markModified("config");
+    portfolio.markModified("repositories");
+    await portfolio.save();
+
+    return sendResponse(res, 200, "Portfolio updated", {
+      portfolio: toClient(portfolio, { withDocument: true }),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// POST /portfolio/:id/generate
 async function generatePortfolio(req, res, next) {
   try {
-    const { intake, config, repositories } = req.body || {};
+    const portfolio = await findOwned(req);
+    const intake = portfolio.intake || {};
 
-    if (!intake) {
-      return next(new AppError("Developer intake data is required", 400));
-    }
-
-    if (!isObject(intake) || !intake.name || !intake.title) {
-      return next(new AppError("intake.name and intake.title are required", 400));
-    }
-
-    const lists = [intake.skills, repositories, config && config.sections];
-    if (lists.some((list) => list && !Array.isArray(list))) {
-      return next(new AppError("skills, repositories and sections must be arrays", 400));
-    }
-
-    const objects = [...(repositories || []), ...((config && config.sections) || [])];
-    if (!objects.every(isObject)) {
-      return next(new AppError("Each repository and section must be an object", 400));
+    if (!String(intake.name || "").trim() || !String(intake.title || "").trim()) {
+      return next(new AppError("Add your name and job title in the Intake step before generating", 400));
     }
 
     const result = await generatePortfolioCode({
       intake,
-      config: config || {},
-      repositories: repositories || [],
+      config: portfolio.config,
+      repositories: portfolio.repositories,
     });
 
-    return sendResponse(res, 200, "Portfolio generated successfully", result);
+    portfolio.generated = {
+      html: result.html,
+      css: result.css,
+      js: result.js,
+      summary: result.summary,
+      isFallback: result.isFallback,
+      usesThemeColors: result.usesThemeColors,
+      generatedAt: new Date(),
+    };
+    if (portfolio.status === "draft") portfolio.status = "generated";
+    await portfolio.save();
+
+    return sendResponse(res, 200, "Portfolio generated successfully", {
+      portfolio: toClient(portfolio, { withDocument: true }),
+    });
   } catch (err) {
     return next(err);
   }
 }
 
-async function deployPortfolio(req, res, next) {
+// POST /portfolio/:id/publish   (first publish AND every re-deploy)
+async function publishPortfolio(req, res, next) {
   try {
-    const { portfolioCode, repoName, intake } = req.body || {};
+    const portfolio = await findOwned(req);
+    const g = portfolio.generated;
 
-    if (!portfolioCode || !repoName) {
-      return next(
-        new AppError("portfolioCode and repoName are required", 400)
-      );
+    if (!g || !g.html || !g.generatedAt) {
+      return next(new AppError("Generate your portfolio before deploying it", 409));
     }
 
-    const isValidCode =
-      isObject(portfolioCode) &&
-      ["html", "css", "js"].every((key) => typeof portfolioCode[key] === "string");
-    if (!isValidCode) {
-      return next(new AppError("portfolioCode must include html, css and js strings", 400));
+    const cfg = withConfigDefaults(portfolio.config);
+    portfolio.published = {
+      title: (portfolio.intake && portfolio.intake.name) || portfolio.title || "Portfolio",
+      html: g.html,
+      css: g.css,
+      js: g.js,
+      primaryColor: cfg.primaryColor,
+      secondaryColor: cfg.secondaryColor,
+      backgroundColor: cfg.backgroundColor,
+      publishedAt: new Date(),
+    };
+    portfolio.status = "published";
+
+    // The slug is assigned once and kept, so every re-deploy keeps the same link.
+    // On the rare collision, try again with a new random suffix.
+    for (let attempt = 0; ; attempt += 1) {
+      if (!portfolio.slug) portfolio.slug = makeSlug(portfolio.intake && portfolio.intake.name);
+      try {
+        await portfolio.save();
+        break;
+      } catch (err) {
+        if (err.code === 11000 && attempt < 4) {
+          portfolio.slug = undefined;
+          continue;
+        }
+        throw err;
+      }
     }
 
-    const deploymentInfo = preparePortfolioDeployment({
-      portfolioCode,
-      repoName,
-      intake,
-    });
-
-    return sendResponse(res, 200, "Deployment package prepared", deploymentInfo);
+    return sendResponse(res, 200, "Portfolio deployed", { portfolio: toClient(portfolio) });
   } catch (err) {
     return next(err);
   }
 }
 
-module.exports = { generatePortfolio, deployPortfolio };
+// POST /portfolio/:id/unpublish  (idempotent; the slug is kept for a later re-deploy)
+async function unpublishPortfolio(req, res, next) {
+  try {
+    const portfolio = await findOwned(req);
+
+    portfolio.status = portfolio.generated && portfolio.generated.generatedAt ? "generated" : "draft";
+    portfolio.published = {};
+    await portfolio.save();
+
+    return sendResponse(res, 200, "Portfolio is no longer public", { portfolio: toClient(portfolio) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// DELETE /portfolio/:id
+async function deletePortfolio(req, res, next) {
+  try {
+    const portfolio = await findOwned(req);
+    await portfolio.deleteOne();
+    return sendResponse(res, 200, "Portfolio deleted");
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = {
+  createPortfolio,
+  listPortfolios,
+  getPortfolio,
+  updatePortfolio,
+  generatePortfolio,
+  publishPortfolio,
+  unpublishPortfolio,
+  deletePortfolio,
+};

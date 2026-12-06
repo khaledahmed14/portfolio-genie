@@ -2,14 +2,15 @@ import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useIntake } from "../context/IntakeContext";
 import { isValidGithubUrl } from "../utils/validators";
-import { fetchGithubProfile } from "../services/githubService";
-import type { GithubProfileData } from "../services/githubService";
+import { useGithubData, useGithubFor } from "../context/GithubDataContext";
 
 export default function GithubFetcherCard() {
   const { intake, updateField } = useIntake();
   const profileUrl = intake.profileUrl;
-  const [loading, setLoading] = useState<boolean>(false);
-  const [githubData, setGithubData] = useState<GithubProfileData | null>(null);
+  const { load } = useGithubData();
+  const gh = useGithubFor(profileUrl); // shared with the preview and the generate step
+  const githubData = gh.loaded ? gh : null;
+  const loading = gh.loading;
   const [error, setError] = useState<string>("");
 
   const trimmedUrl = profileUrl.trim();
@@ -21,23 +22,19 @@ export default function GithubFetcherCard() {
   ): Promise<void> {
     event.preventDefault();
     if (loading || !isValidUrl) return;
-    setLoading(true);
     setError("");
 
     try {
-      const data = await fetchGithubProfile(trimmedUrl);
-      setGithubData(data);
-    } catch {
-      setError("Failed to fetch GitHub data. Please try again.");
-      setGithubData(null);
-    } finally {
-      setLoading(false);
+      await load(trimmedUrl, { force: true });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to fetch GitHub data. Please try again."
+      );
     }
   }
 
   function handleUrlChange(event: ChangeEvent<HTMLInputElement>): void {
     updateField("profileUrl", event.target.value);
-    setGithubData(null);
     setError("");
   }
   const repositories = githubData?.repositories ?? [];

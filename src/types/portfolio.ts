@@ -12,6 +12,7 @@ export interface ThemeContextType {
 /* ---------- Intake ---------- */
 export interface IntakeData {
   profileUrl: string;
+  avatarUrl: string;
   name: string;
   title: string;
   bio: string;
@@ -30,6 +31,8 @@ export interface IntakeContextType {
   intake: IntakeData;
   updateField: (field: IntakeTextField, value: string) => void;
   setSkills: (updater: SkillsUpdater) => void;
+  /** Replace everything at once (used when loading a saved portfolio). */
+  replaceIntake: (data: unknown) => void;
 }
 
 /* ---------- Portfolio config ---------- */
@@ -50,11 +53,17 @@ export interface PortfolioConfig {
   sections: PortfolioSection[];
   projectCount: number;
   toggles: PortfolioToggles;
+  /** Hex colors, e.g. "#F59E0B". Sent to the backend as-is. */
+  primaryColor: string;
+  secondaryColor: string;
+  backgroundColor: string;
 }
 
 export interface PortfolioConfigContextType {
   config: PortfolioConfig;
   setConfig: Dispatch<SetStateAction<PortfolioConfig>>;
+  /** Replace everything at once (used when loading a saved portfolio). */
+  replaceConfig: (data: unknown) => void;
 }
 
 /* ---------- GitHub fetcher ---------- */
@@ -62,6 +71,9 @@ export interface Repository {
   name: string;
   language: string;
   stars: number;
+  /** https://github.com/<user>/<repo> */
+  url: string;
+  description: string;
 }
 
 export interface GithubStat {
@@ -105,4 +117,51 @@ export interface WelcomeUser {
 /* ---------- Auth ---------- */
 export interface ForgotPasswordState {
   email?: string;
+  /** Carried from "verify passcode" to "new password" (never stored on disk). */
+  passcode?: string;
+}
+
+export type UserRole = "user" | "admin";
+
+/** Matches what the backend returns for a user (no password data, ever). */
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  githubUrl: string;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ---------- Portfolio (as returned by /api/v1/portfolio) ---------- */
+export type PortfolioStatus = "draft" | "generated" | "published";
+
+export interface PortfolioDto {
+  id: string;
+  title: string;
+  status: PortfolioStatus;
+  intake: IntakeData;
+  config: PortfolioConfig;
+  repositories: Repository[];
+  generated: {
+    generatedAt: string;
+    summary: string;
+    /** true = built-in template (the server has no AI key) */
+    isFallback: boolean;
+    /** false = the AI output ignored the chosen colors */
+    usesThemeColors: boolean;
+  } | null;
+  /** A complete, sandbox-safe HTML page. Present on generate/get/update responses. */
+  document?: string;
+  slug: string | null;
+  isPublished: boolean;
+  /** Public shareable link, only while published. */
+  liveUrl: string | null;
+  publishedAt: string | null;
+  /** Generated again after the last deploy: the live site is behind. */
+  hasUnpublishedChanges: boolean;
+  createdAt: string;
+  updatedAt: string;
 }

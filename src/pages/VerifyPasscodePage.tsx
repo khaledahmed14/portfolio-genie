@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faKey } from "@fortawesome/free-solid-svg-icons";
 import logo from "../assets/logo.png";
 import type { ForgotPasswordState } from "../types/portfolio";
+import { forgotPassword, verifyPasscode } from "../services/authService";
+import { errorMessage } from "../services/apiClient";
+import { PASSCODE_LENGTH, isValidPasscode } from "../utils/validators";
+
+// Matches the server's resend cooldown (RESET_RESEND_COOLDOWN_SECONDS, default 60).
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function VerifyPasscodePage() {
   const navigate = useNavigate();
@@ -15,25 +21,56 @@ export default function VerifyPasscodePage() {
   const [passcode, setPasscode] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [resentMessage, setResentMessage] = useState<string>("");
+  const [verifying, setVerifying] = useState<boolean>(false);
+  const [resending, setResending] = useState<boolean>(false);
+  // a code was just requested on the previous page, so the cooldown starts now
+  const [resendIn, setResendIn] = useState<number>(RESEND_COOLDOWN_SECONDS);
 
-  const handleResend = (): void => {
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
+
+  const handleResend = async (): Promise<void> => {
     setError("");
-    setResentMessage("A new verification code has been sent.");
+    setResentMessage("");
+    setResending(true);
+    try {
+      setResentMessage(await forgotPassword(email));
+      setResendIn(RESEND_COOLDOWN_SECONDS);
+    } catch (err) {
+      setError(errorMessage(err, "Could not resend the passcode. Please try again."));
+    } finally {
+      setResending(false);
+    }
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     setError("");
+    setResentMessage("");
 
     const cleanedCode = passcode.trim();
-    if (!cleanedCode) {
-      setError("Please enter the passcode sent to your email.");
+    if (!isValidPasscode(cleanedCode)) {
+      setError(`Enter the ${PASSCODE_LENGTH}-digit passcode sent to your email.`);
       return;
     }
 
-    const nextState: ForgotPasswordState = { email };
-    navigate("/change-password", { state: nextState });
+    setVerifying(true);
+    try {
+      await verifyPasscode(email, cleanedCode);
+      // The code is needed again on the next screen: the server re-checks it when the password is set.
+      const nextState: ForgotPasswordState = { email, passcode: cleanedCode };
+      navigate("/change-password", { state: nextState });
+    } catch (err) {
+      setError(errorMessage(err, "Could not verify the passcode. Please try again."));
+    } finally {
+      setVerifying(false);
+    }
   };
+
+  if (!email) return <Navigate to="/forgot-password" replace />;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 transition-colors duration-300">
@@ -52,11 +89,11 @@ export default function VerifyPasscodePage() {
         </h1>
 
         <p className="max-w-md text-sm text-venom-secondary">
-          We sent a verification code to{" "}
+          If an account exists for{" "}
           <span className="font-semibold text-venom-gold">
             {email || "your email address"}
           </span>
-          . Enter it below to set a new password.
+          we sent a verification code. Enter it below to set a new password.
         </p>
       </div>
 
@@ -92,9 +129,10 @@ export default function VerifyPasscodePage() {
                 id="passcode-input"
                 type="text"
                 inputMode="numeric"
-                maxLength={6}
+                maxLength={PASSCODE_LENGTH}
                 value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
+                onChange={(e) => setPasscode(e.target.value.replace(/\D/g, ""))}
+                autoComplete="one-time-code"
                 placeholder="Enter passcode"
                 required
                 className="w-full bg-transparent text-sm tracking-[0.25em] text-venom-text outline-none placeholder:tracking-normal placeholder:text-venom-muted"
@@ -107,17 +145,19 @@ export default function VerifyPasscodePage() {
             <button
               type="button"
               onClick={handleResend}
-              className="font-semibold text-venom-gold transition-colors hover:text-venom-gold-hover hover:underline cursor-pointer"
+              disabled={resendIn > 0 || resending}
+              className="disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-venom-gold transition-colors hover:text-venom-gold-hover hover:underline cursor-pointer"
             >
-              Resend passcode
+              {resending ? "Sending..." : resendIn > 0 ? `Resend in ${resendIn}s` : "Resend passcode"}
             </button>
           </div>
 
           <button
             type="submit"
-            className="mt-1 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98] cursor-pointer"
+            disabled={verifying}
+            className="disabled:opacity-50 disabled:cursor-not-allowed mt-1 flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-venom-gold px-6 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/30 transition-all hover:bg-venom-gold-hover hover:shadow-[0_0_25px_var(--gold-glow)] active:scale-[0.98] cursor-pointer"
           >
-            Verify Passcode
+            {verifying ? "Verifying..." : "Verify Passcode"}
           </button>
         </form>
       </div>

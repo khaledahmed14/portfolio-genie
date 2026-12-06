@@ -12,57 +12,70 @@ interface GithubUserResponse {
 
 interface GithubRepoResponse {
   name: string;
+  html_url: string;
+  description: string | null;
   language: string | null;
   stargazers_count: number;
 }
 
-export async function fetchGithubProfile(
-  profileUrl: string
-): Promise<GithubProfileData> {
-  const trimmedUrl = profileUrl.trim();
+/** The backend accepts at most this many repositories per portfolio. */
+export const MAX_REPOSITORIES = 12;
 
-  let username: string;
+/** Username from "https://github.com/user", "github.com/user/repo" or "user". Null if invalid. */
+export function githubUsername(profileUrl: string): string | null {
+  const trimmedUrl = profileUrl.trim();
+  if (!trimmedUrl) return null;
 
   try {
     const url = new URL(
       trimmedUrl.startsWith("http") ? trimmedUrl : `https://${trimmedUrl}`
     );
-
     if (url.hostname !== "github.com" && url.hostname !== "www.github.com") {
       throw new Error();
     }
-
-    username = url.pathname.split("/").filter(Boolean)[0] || "";
+    return url.pathname.split("/").filter(Boolean)[0] || null;
   } catch {
-    if (/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(trimmedUrl)) {
-      username = trimmedUrl;
-    } else {
-      throw new Error("Please enter a valid GitHub profile URL or username.");
-    }
+    return /^[a-z\d](?:[a-z\d-]{0,38})$/i.test(trimmedUrl) ? trimmedUrl : null;
   }
+}
 
+/** Stable cache key for a profile (case-insensitive username). */
+export function githubKey(profileUrl: string): string | null {
+  return githubUsername(profileUrl)?.toLowerCase() ?? null;
+}
+
+async function githubFetch(url: string, notFoundMessage: string): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error("Can't reach GitHub. Check your connection and try again.");
+  }
+  if (response.ok) return response;
+  if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") {
+    throw new Error("GitHub rate limit reached. Please try again in a few minutes.");
+  }
+  throw new Error(response.status === 404 ? notFoundMessage : "GitHub request failed. Please try again.");
+}
+
+export async function fetchGithubProfile(
+  profileUrl: string
+): Promise<GithubProfileData> {
+  const username = githubUsername(profileUrl);
   if (!username) {
-    throw new Error("GitHub username is required.");
+    throw new Error("Please enter a valid GitHub profile URL or username.");
   }
 
-  const userResponse = await fetch(
-    `https://api.github.com/users/${username}`
+  const userResponse = await githubFetch(
+    `https://api.github.com/users/${username}`,
+    "GitHub user not found."
   );
-
-  if (!userResponse.ok) {
-    throw new Error("GitHub user not found.");
-  }
-
   const user: GithubUserResponse = await userResponse.json();
 
-  const reposResponse = await fetch(
-    `https://api.github.com/users/${username}/repos?per_page=100&sort=updated`
+  const reposResponse = await githubFetch(
+    `https://api.github.com/users/${username}/repos?per_page=100&sort=updated`,
+    "Failed to fetch GitHub repositories."
   );
-
-  if (!reposResponse.ok) {
-    throw new Error("Failed to fetch GitHub repositories.");
-  }
-
   const repos: GithubRepoResponse[] = await reposResponse.json();
 
   const totalStars = repos.reduce(
@@ -75,9 +88,11 @@ export async function fetchGithubProfile(
       name: repo.name,
       language: repo.language || "Unknown",
       stars: repo.stargazers_count,
+      url: repo.html_url,
+      description: (repo.description ?? "").slice(0, 300),
     }))
     .sort((a, b) => b.stars - a.stars)
-    .slice(0, 5);
+    .slice(0, MAX_REPOSITORIES);
 
   const stats: GithubStat[] = [
     {

@@ -1,101 +1,53 @@
+const AppError = require("../utils/appError");
 const sendResponse = require("../utils/sendResponse");
-
-// Temporary in-memory users list
-// TODO: Replace with Mongoose Model
-const users = [];
-
-// Get current user from temporary users list
-const getCurrentUser = (req) => {
-let user = users.find(
-    (item) => String(item.id) === String(req.user.id)
-);
-
-if (!user) {
-    user = {
-    id: req.user.id,
-    name: req.user.name || "",
-    email: req.user.email,
-    role: req.user.role || "user",
-    githubUrl: "",
-    };
-
-    users.push(user);
-}
-
-return user;
-};
+const User = require("../model/userModel");
 
 // GET /me
-const getMe = (req, res, next) => {
-try {
-    const user = getCurrentUser(req);
+const getMe = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return next(new AppError("User not found", 404));
 
-    const userData = { ...user };
-    delete userData.password;
-
-    return sendResponse(
-    res,
-    200,
-    "User profile fetched",
-    userData
-    );
-} catch (error) {
-    next(error);
-}
+    return sendResponse(res, 200, "User profile fetched", user);
+  } catch (error) {
+    return next(error);
+  }
 };
 
-// UPDATE /update-profile
-const updateProfile = (req, res, next) => {
-try {
-    const user = getCurrentUser(req);
-    const { name, githubUrl, profileUrl } = req.body;
-
-    if (name !== undefined) {
-    user.name = name;
-    }
-
-    if (githubUrl !== undefined) {
-    user.githubUrl = githubUrl;
-    } else if (profileUrl !== undefined) {
-    user.githubUrl = profileUrl;
-    }
-
-    const userData = { ...user };
-    delete userData.password;
-
-    return sendResponse(
-    res,
-    200,
-    "User profile updated successfully",
-    userData
-    );
-} catch (error) {
-    next(error);
-}
-};
-
-// GET /
-const getAllUsers = (req, res, next) => {
-try {
-    const safeUsers = users.map((user) => {
-    const safeUser = { ...user };
-    delete safeUser.password;
-    return safeUser;
+// PUT /update-profile  (body already validated: name and/or githubUrl)
+const updateProfile = async (req, res, next) => {
+  try {
+    const user = await User.findByIdAndUpdate(req.user.id, req.body, {
+      returnDocument: "after",
+      runValidators: true,
     });
+    if (!user) return next(new AppError("User not found", 404));
 
-    return sendResponse(
-    res,
-    200,
-    "Users fetched successfully",
-    safeUsers
-    );
-} catch (error) {
-    next(error);
-}
+    return sendResponse(res, 200, "User profile updated successfully", user);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// GET /  (admin only)  supports ?page=1&limit=20 (limit max 100)
+const getAllUsers = async (req, res, next) => {
+  try {
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+
+    const users = await User.find()
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    return sendResponse(res, 200, "Users fetched successfully", users);
+  } catch (error) {
+    return next(error);
+  }
 };
 
 module.exports = {
-getMe,
-updateProfile,
-getAllUsers,
+  getMe,
+  updateProfile,
+  getAllUsers,
 };

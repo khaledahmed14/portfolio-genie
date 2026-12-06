@@ -1,7 +1,13 @@
-﻿const resetPasswordTemplate = (passcode, userName = "") => {
-  const greeting = userName
-    ? `Hello ${userName},`
-    : "Hello,";
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const resetPasswordTemplate = (passcode, userName = "") => {
+  const greeting = userName ? `Hello ${escapeHtml(userName)},` : "Hello,";
 
   return `
     <!DOCTYPE html>
@@ -17,7 +23,7 @@
           <p>${greeting}</p>
           <p>We received a request to reset your password. Use the code below to continue:</p>
           <div style="margin: 24px 0; padding: 16px; text-align: center; background-color: #f4f4f4; border-radius: 6px;">
-            <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px;">${passcode}</span>
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px;">${escapeHtml(passcode)}</span>
           </div>
           <p>This code will expire in 10 minutes.</p>
           <p>If you did not request a password reset, please ignore this email.</p>
@@ -28,4 +34,8 @@
   `;
 };
 
-module.exports = { resetPasswordTemplate };
+const resetPasswordText = (passcode) =>
+  `Your PortfolioGenie password reset code is ${passcode}. It expires in 10 minutes. ` +
+  "If you did not request this, ignore this email.";
+
+module.exports = { resetPasswordTemplate, resetPasswordText };

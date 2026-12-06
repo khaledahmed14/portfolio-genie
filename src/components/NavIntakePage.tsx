@@ -1,38 +1,20 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useIntake } from "../context/IntakeContext";
-import { removeToken } from "../utils/storage";
-import type { WelcomeUser } from "../types/portfolio";
-
-interface WelcomeBannerProps {
-  user?: WelcomeUser;
-  onLogout?: () => void;
-}
+import { useAuth } from "../context/AuthContext";
 
 const FALLBACK_NAME = "Developer";
 
-function extractHandle(profileUrl: string): string {
-  const value = profileUrl.trim();
-  if (!value) return "";
-  try {
-    const candidate = /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`;
-    const url = new URL(candidate);
-    return url.pathname.split("/").filter(Boolean)[0] ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export default function WelcomeBanner({ user, onLogout }: WelcomeBannerProps) {
+export default function WelcomeBanner() {
   const navigate = useNavigate();
-  const { intake } = useIntake();
+  const { user, logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState<boolean>(false);
 
-  const name = user?.name || intake.name.trim() || FALLBACK_NAME;
-  const handle = user?.handle || extractHandle(intake.profileUrl);
-  const initial = (handle || name).charAt(0).toUpperCase();
+  const name = user?.name.trim() || FALLBACK_NAME;
+  const initial = name.charAt(0).toUpperCase();
 
-  const handleLogout = (): void => {
-    removeToken();
-    onLogout?.();
+  const handleLogout = async (): Promise<void> => {
+    setLoggingOut(true);
+    await logout(); // clears the server session and this browser's drafts
     navigate("/auth", { replace: true });
   };
 
@@ -48,17 +30,18 @@ export default function WelcomeBanner({ user, onLogout }: WelcomeBannerProps) {
               Welcome back, {name}! 👋
             </p>
             <p className="truncate text-xs text-venom-muted">
-              {handle ? `Signed in as @${handle} via GitHub` : "Signed in"}
+              {user ? `Signed in as ${user.email}` : "Signed in"}
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="flex shrink-0 items-center gap-2 rounded-xl border border-venom-border bg-venom-input px-4 py-2 text-[13px] font-semibold text-venom-text transition-all hover:border-venom-gold hover:bg-venom-gold hover:text-slate-950 shadow-sm"
+          disabled={loggingOut}
+          className="disabled:opacity-60 disabled:cursor-not-allowed flex shrink-0 items-center gap-2 rounded-xl border border-venom-border bg-venom-input px-4 py-2 text-[13px] font-semibold text-venom-text transition-all hover:border-venom-gold hover:bg-venom-gold hover:text-slate-950 shadow-sm"
         >
           <span>🚪</span>
-          <span className="hidden sm:inline">Logout</span>
+          <span className="hidden sm:inline">{loggingOut ? "Logging out..." : "Logout"}</span>
         </button>
       </div>
     </div>
