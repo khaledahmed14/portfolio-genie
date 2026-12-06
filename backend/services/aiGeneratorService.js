@@ -108,9 +108,13 @@ function parseModelJson(text) {
   return { html, css, js, summary };
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function requestAI(provider, url, options) {
   const dispatcher = await getAiDispatcher();
-  const maxAttempts = 2;
+  const maxAttempts = 5;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const startedAt = Date.now();
@@ -124,9 +128,21 @@ async function requestAI(provider, url, options) {
       if (!response.ok) {
         const errText = await response.text().catch(() => "");
         console.error(
-          `[${provider}] HTTP ${response.status} after ${Date.now() - startedAt}ms:`,
+          `[${provider}] HTTP ${response.status} (attempt ${attempt}/${maxAttempts}) after ${Date.now() - startedAt}ms:`,
           errText,
         );
+
+        const isTransientStatus =
+          response.status === 429 ||
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504;
+
+        if (attempt < maxAttempts && isTransientStatus) {
+          await sleep(2500 * attempt);
+          continue;
+        }
+
         throw new AppError(
           `${provider} API request failed (${response.status})`,
           502,
@@ -154,8 +170,8 @@ async function requestAI(provider, url, options) {
         },
       );
 
-      if (attempt < maxAttempts && code === "UND_ERR_HEADERS_TIMEOUT") {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (attempt < maxAttempts) {
+        await sleep(2500 * attempt);
         continue;
       }
 

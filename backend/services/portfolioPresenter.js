@@ -13,6 +13,7 @@ function toClient(portfolio, { withDocument = false } = {}) {
   const cfg = withConfigDefaults(p.config);
   const g = p.generated || {};
   const pub = p.published || {};
+  const gen = p.generation || {};
 
   const hasGenerated = Boolean(g.generatedAt && g.html);
   const isPublished = p.status === "published" && Boolean(pub.html);
@@ -23,6 +24,12 @@ function toClient(portfolio, { withDocument = false } = {}) {
     id: String(p._id),
     title: p.title || "",
     status: p.status,
+    generation: {
+      status: gen.status || (hasGenerated ? "completed" : "idle"),
+      error: gen.error || "",
+      startedAt: gen.startedAt || null,
+      finishedAt: gen.finishedAt || null,
+    },
     intake: p.intake || {},
     config: cfg,
     repositories: p.repositories || [],

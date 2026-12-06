@@ -138,10 +138,20 @@ export interface AuthUser {
 /* ---------- Portfolio (as returned by /api/v1/portfolio) ---------- */
 export type PortfolioStatus = "draft" | "generated" | "published";
 
+export type GenerationStatus = "idle" | "generating" | "completed" | "failed";
+
+export interface PortfolioGeneration {
+  status: GenerationStatus;
+  error: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
 export interface PortfolioDto {
   id: string;
   title: string;
   status: PortfolioStatus;
+  generation?: PortfolioGeneration;
   intake: IntakeData;
   config: PortfolioConfig;
   repositories: Repository[];
@@ -164,4 +174,12 @@ export interface PortfolioDto {
   hasUnpublishedChanges: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PortfolioContextType {
+  portfolio: PortfolioDto | null;
+  generating: boolean;
+  generateError: string | null;
+  generate: () => Promise<boolean>;
+  refreshPortfolio: (id?: string) => Promise<PortfolioDto | null>;
 }

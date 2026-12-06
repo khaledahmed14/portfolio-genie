@@ -4,150 +4,201 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
 import type {
-  PortfolioConfig,
-  PortfolioConfigContextType,
-  PortfolioSection,
+  PortfolioContextType,
+  PortfolioDto,
 } from "../types/portfolio";
-import { registerDraftResetter } from "../utils/sessionCleanup";
 import {
-  DEFAULT_PRIMARY,
-  DEFAULT_SECONDARY,
-  normalizeHex,
-} from "../utils/colors";
-import { clamp } from "../utils/validators";
+  createPortfolio,
+  generatePortfolio as requestPortfolioGeneration,
+  getPortfolio,
+  updatePortfolio,
+} from "../services/portfolioService";
+import { errorMessage } from "../services/apiClient";
+import { useIntake } from "./IntakeContext";
+import { usePortfolioConfig } from "./PortfolioConfigContext";
+import { registerDraftResetter } from "../utils/sessionCleanup";
 
-const DEFAULT_BACKGROUND = "#0B0F19";
+const POLL_INTERVAL_MS = 4000;
+const MAX_POLL_DURATION_MS = 20 * 60 * 1000; // 20 minutes safety ceiling
 
-export const DEFAULT_CONFIG: PortfolioConfig = {
-  sections: [
-    { id: 1, title: "Hero / Intro", enabled: true },
-    { id: 2, title: "About Me", enabled: true },
-    { id: 3, title: "Featured GitHub Projects", enabled: true },
-    { id: 4, title: "Work Experience", enabled: true },
-    { id: 5, title: "Technical Skills Grid", enabled: true },
-    { id: 6, title: "Contact & Social Links", enabled: true },
-  ],
-  projectCount: 6,
-  toggles: {
-    showStars: true,
-    showBadges: true,
-    showContactForm: true,
-    darkByDefault: true,
-  },
-  primaryColor: DEFAULT_PRIMARY,
-  secondaryColor: DEFAULT_SECONDARY,
-  backgroundColor: DEFAULT_BACKGROUND,
-};
+const PortfolioContext = createContext<PortfolioContextType | undefined>(undefined);
 
-const STORAGE_KEY = "portfolio-config-v1";
-
-function isSection(value: unknown): value is PortfolioSection {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.id === "number" &&
-    typeof v.title === "string" &&
-    typeof v.enabled === "boolean"
-  );
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      cleanup();
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const cleanup = (): void => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
-/** Turns anything (localStorage, a server response) into a valid PortfolioConfig. */
-function normalizeConfig(saved: unknown): PortfolioConfig {
-  if (typeof saved !== "object" || saved === null) return DEFAULT_CONFIG;
-  const s = saved as Record<string, unknown>;
-
-  const savedSections: PortfolioSection[] = Array.isArray(s.sections)
-    ? s.sections.filter(isSection)
-    : [];
-
-  const ids = savedSections.map((x) => x.id).sort().join();
-  const defaultIds = DEFAULT_CONFIG.sections.map((x) => x.id).sort().join();
-  const sections = ids === defaultIds ? savedSections : DEFAULT_CONFIG.sections;
-
-  const savedToggles =
-    typeof s.toggles === "object" && s.toggles !== null
-      ? (s.toggles as Partial<PortfolioConfig["toggles"]>)
-      : {};
-
-  return {
-    sections,
-    projectCount:
-      typeof s.projectCount === "number" && Number.isFinite(s.projectCount)
-        ? clamp(Math.round(s.projectCount), 1, 12)
-        : DEFAULT_CONFIG.projectCount,
-    toggles: { ...DEFAULT_CONFIG.toggles, ...savedToggles },
-    primaryColor:
-      (typeof s.primaryColor === "string" && normalizeHex(s.primaryColor)) ||
-      DEFAULT_CONFIG.primaryColor,
-    secondaryColor:
-      (typeof s.secondaryColor === "string" && normalizeHex(s.secondaryColor)) ||
-      DEFAULT_CONFIG.secondaryColor,
-    backgroundColor:
-      (typeof s.backgroundColor === "string" && normalizeHex(s.backgroundColor)) ||
-      DEFAULT_CONFIG.backgroundColor,
+export function PortfolioProvider({ children }: { children: ReactNode }) {
+  const { intake, repositories } = useIntake() as ReturnType<typeof useIntake> & {
+    repositories?: PortfolioDto["repositories"];
   };
-}
+  const { config } = usePortfolioConfig();
 
-function loadConfig(): PortfolioConfig {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_CONFIG;
-    return normalizeConfig(JSON.parse(raw));
-  } catch {
-    return DEFAULT_CONFIG;
-  }
-}
+  const [portfolio, setPortfolio] = useState<PortfolioDto | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
-const PortfolioConfigContext = createContext<
-  PortfolioConfigContextType | undefined
->(undefined);
-
-interface PortfolioConfigProviderProps {
-  children: ReactNode;
-}
-
-export function PortfolioConfigProvider({
-  children,
-}: PortfolioConfigProviderProps) {
-  const [config, setConfig] = useState<PortfolioConfig>(loadConfig);
+  const pollControllerRef = useRef<AbortController | null>(null);
+  const portfolioIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-    } catch {
-      /* storage unavailable */
+    portfolioIdRef.current = portfolio?.id ?? null;
+  }, [portfolio?.id]);
+
+  const stopPolling = useCallback(() => {
+    if (pollControllerRef.current) {
+      pollControllerRef.current.abort();
+      pollControllerRef.current = null;
     }
-  }, [config]);
-
-  useEffect(() => registerDraftResetter(() => setConfig(DEFAULT_CONFIG)), []);
-
-  const replaceConfig = useCallback((data: unknown) => {
-    setConfig(normalizeConfig(data));
   }, []);
 
-  const value = useMemo<PortfolioConfigContextType>(
-    () => ({ config, setConfig, replaceConfig }),
-    [config, replaceConfig]
+  useEffect(() => {
+    return () => stopPolling();
+  }, [stopPolling]);
+
+  useEffect(() => {
+    return registerDraftResetter(() => {
+      stopPolling();
+      setPortfolio(null);
+      setGenerating(false);
+      setGenerateError(null);
+    });
+  }, [stopPolling]);
+
+  const refreshPortfolio = useCallback(
+    async (id?: string): Promise<PortfolioDto | null> => {
+      const targetId = id || portfolioIdRef.current;
+      if (!targetId) return null;
+      const latest = await getPortfolio(targetId);
+      setPortfolio(latest);
+      return latest;
+    },
+    []
+  );
+
+  const pollUntilFinished = useCallback(
+    async (portfolioId: string, signal: AbortSignal): Promise<PortfolioDto> => {
+      const startedWaitingAt = Date.now();
+
+      while (!signal.aborted) {
+        if (Date.now() - startedWaitingAt > MAX_POLL_DURATION_MS) {
+          throw new Error("Generation is taking longer than expected. Please try again.");
+        }
+
+        await sleep(POLL_INTERVAL_MS, signal);
+        const latest = await getPortfolio(portfolioId);
+        setPortfolio(latest);
+
+        const status = latest.generation?.status;
+        if (status === "completed") {
+          return latest;
+        }
+        if (status === "failed") {
+          throw new Error(
+            latest.generation?.error || "Portfolio generation failed. Please try again."
+          );
+        }
+        // Fallback if backend did not set generation.status explicitly
+        if (!status && latest.generated?.generatedAt && latest.document) {
+          return latest;
+        }
+      }
+
+      throw new DOMException("Aborted", "AbortError");
+    },
+    []
+  );
+
+  const generate = useCallback(async (): Promise<boolean> => {
+    stopPolling();
+    const controller = new AbortController();
+    pollControllerRef.current = controller;
+
+    setGenerateError(null);
+    setGenerating(true);
+
+    try {
+      const payload = {
+        intake,
+        config,
+        repositories: repositories ?? portfolio?.repositories ?? [],
+      };
+
+      const saved = portfolioIdRef.current
+        ? await updatePortfolio(portfolioIdRef.current, payload)
+        : await createPortfolio(payload);
+
+      setPortfolio(saved);
+      portfolioIdRef.current = saved.id;
+
+      // Returns 202 Accepted immediately and runs generation in the background on Railway
+      const queued = await requestPortfolioGeneration(saved.id);
+      if (queued) {
+        setPortfolio(queued);
+      }
+
+      await pollUntilFinished(saved.id, controller.signal);
+      setGenerating(false);
+      return true;
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") {
+        return false;
+      }
+      setGenerateError(errorMessage(err, "Failed to generate portfolio. Please try again."));
+      setGenerating(false);
+      return false;
+    } finally {
+      if (pollControllerRef.current === controller) {
+        pollControllerRef.current = null;
+      }
+    }
+  }, [config, intake, pollUntilFinished, portfolio?.repositories, repositories, stopPolling]);
+
+  const value = useMemo<PortfolioContextType>(
+    () => ({
+      portfolio,
+      generating,
+      generateError,
+      generate,
+      refreshPortfolio,
+    }),
+    [generate, generateError, generating, portfolio, refreshPortfolio]
   );
 
   return (
-    <PortfolioConfigContext.Provider value={value}>
+    <PortfolioContext.Provider value={value}>
       {children}
-    </PortfolioConfigContext.Provider>
+    </PortfolioContext.Provider>
   );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function usePortfolioConfig(): PortfolioConfigContextType {
-  const ctx = useContext(PortfolioConfigContext);
+export function usePortfolio(): PortfolioContextType {
+  const ctx = useContext(PortfolioContext);
   if (!ctx) {
-    throw new Error(
-      "usePortfolioConfig must be used inside <PortfolioConfigProvider>"
-    );
+    throw new Error("usePortfolio must be used inside <PortfolioProvider>");
   }
   return ctx;
 }

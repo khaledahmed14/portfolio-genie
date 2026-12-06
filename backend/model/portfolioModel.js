@@ -22,6 +22,18 @@ const portfolioSchema = new mongoose.Schema(
       default: "draft",
     },
 
+    // Background job tracking so long AI generation does not hit HTTP proxy timeouts.
+    generation: {
+      status: {
+        type: String,
+        enum: ["idle", "generating", "completed", "failed"],
+        default: "idle",
+      },
+      error: { type: String, default: "" },
+      startedAt: { type: Date, default: null },
+      finishedAt: { type: Date, default: null },
+    },
+
     // Latest generation. Editing/regenerating never changes the live site by itself.
     generated: {
       html: { type: String, default: "" },

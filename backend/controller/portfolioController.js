@@ -27,6 +27,47 @@ const makeSlug = (name) => {
   return `${base}-${crypto.randomBytes(3).toString("hex")}`;
 };
 
+async function runGenerationInBackground({ portfolioId, userId, snapshot, startedAt }) {
+  try {
+    const result = await generatePortfolioCode(snapshot);
+    const doc = await Portfolio.findOne({ _id: portfolioId, userId });
+    if (!doc) return;
+
+    doc.generated = {
+      html: result.html,
+      css: result.css,
+      js: result.js,
+      summary: result.summary,
+      isFallback: result.isFallback,
+      usesThemeColors: result.usesThemeColors,
+      generatedAt: new Date(),
+    };
+    if (doc.status === "draft") doc.status = "generated";
+    doc.generation = {
+      status: "completed",
+      error: "",
+      startedAt,
+      finishedAt: new Date(),
+    };
+    await doc.save();
+  } catch (err) {
+    console.error("[generatePortfolio background error]:", err);
+    try {
+      const doc = await Portfolio.findOne({ _id: portfolioId, userId });
+      if (!doc) return;
+      doc.generation = {
+        status: "failed",
+        error: err?.message || "Failed to generate portfolio",
+        startedAt,
+        finishedAt: new Date(),
+      };
+      await doc.save();
+    } catch (saveErr) {
+      console.error("[generatePortfolio status save error]:", saveErr);
+    }
+  }
+}
+
 // POST /portfolio   body: { title?, intake, config?, repositories? }
 async function createPortfolio(req, res, next) {
   try {
@@ -106,25 +147,37 @@ async function generatePortfolio(req, res, next) {
       return next(new AppError("Add your name and job title in the Intake step before generating", 400));
     }
 
-    const result = await generatePortfolioCode({
-      intake,
-      config: portfolio.config,
-      repositories: portfolio.repositories,
-    });
+    if (portfolio.generation && portfolio.generation.status === "generating") {
+      return sendResponse(res, 202, "Portfolio generation is already in progress", {
+        portfolio: toClient(portfolio, { withDocument: true }),
+      });
+    }
 
-    portfolio.generated = {
-      html: result.html,
-      css: result.css,
-      js: result.js,
-      summary: result.summary,
-      isFallback: result.isFallback,
-      usesThemeColors: result.usesThemeColors,
-      generatedAt: new Date(),
+    const startedAt = new Date();
+    portfolio.generation = {
+      status: "generating",
+      error: "",
+      startedAt,
+      finishedAt: null,
     };
-    if (portfolio.status === "draft") portfolio.status = "generated";
     await portfolio.save();
 
-    return sendResponse(res, 200, "Portfolio generated successfully", {
+    const snapshot = {
+      intake: { ...intake },
+      config: portfolio.config,
+      repositories: portfolio.repositories,
+    };
+
+    setImmediate(() => {
+      void runGenerationInBackground({
+        portfolioId: String(portfolio._id),
+        userId: String(req.user.id),
+        snapshot,
+        startedAt,
+      });
+    });
+
+    return sendResponse(res, 202, "Portfolio generation started", {
       portfolio: toClient(portfolio, { withDocument: true }),
     });
   } catch (err) {
