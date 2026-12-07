@@ -15,7 +15,7 @@ async function getAiDispatcher() {
     const undici = await import("undici");
     if (undici && typeof undici.Agent === "function") {
       cachedDispatcher = new undici.Agent({
-        headersTimeout: 900_000,
+        headersTimeout: 900_001,
         bodyTimeout: 900_000,
         connectTimeout: 30_000,
       });
