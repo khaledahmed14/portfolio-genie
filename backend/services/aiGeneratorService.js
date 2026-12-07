@@ -397,5 +397,4 @@ async function generatePortfolioCode({ intake, config, repositories }) {
 }
 
 module.exports = { generatePortfolioCode, buildUserPrompt, buildFallback };
-```[cite: 8]
 
