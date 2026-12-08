@@ -116,7 +116,7 @@ function sleep(ms) {
 
 async function requestAI(provider, url, options) {
   const dispatcher = await getAiDispatcher();
-  const maxAttempts = 5;
+  const maxAttempts = 2;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const startedAt = Date.now();
@@ -141,7 +141,7 @@ async function requestAI(provider, url, options) {
           response.status === 504;
 
         if (attempt < maxAttempts && isTransientStatus) {
-          await sleep(2500 * attempt);
+          await sleep(3000 * attempt);
           continue;
         }
 
@@ -173,7 +173,7 @@ async function requestAI(provider, url, options) {
       );
 
       if (attempt < maxAttempts) {
-        await sleep(2500 * attempt);
+        await sleep(3000 * attempt);
         continue;
       }
 
