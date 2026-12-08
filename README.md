@@ -2,7 +2,7 @@
 
 An AI-assisted developer portfolio builder that enables developers to create, customize, preview, generate, and manage personal portfolios using structured profile data, live GitHub repository sync, real-time layout/theme customization, and multi-stage AI code generation.
 
-![PortfolioGenie Project Infographic](./src/assets/project-infographic.png)
+![PortfolioGenie Project Infographic](./src/assets/project-infographic.jpeg)
 
 ---
 
