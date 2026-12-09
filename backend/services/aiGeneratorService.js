@@ -28,10 +28,10 @@ async function getAiDispatcher() {
   return cachedDispatcher;
 }
 
-const systemInstruction = `Return ONLY a valid compact JSON object with keys: "html", "css", "js", "summary" (all strings, no markdown). Keep output concise so it finishes well within token limits.
-"html": concise BODY markup only (no html/head/body/script tags) for a clean single-page portfolio.
-"css": compact stylesheet using existing CSS vars --primary, --secondary, --bg, --on-primary, --on-secondary, --on-bg (do NOT redefine them; use var(--bg) for page bg and var(--on-bg) for default text).
-"js": short script (contact form must build a mailto: link via JS, never submit a <form>).
+const systemInstruction = `Return ONLY a valid JSON object with keys: "html", "css", "js", "summary" (all strings, no markdown).
+"html": clean semantic BODY markup only (no html/head/body/script tags) for a modern single-page developer portfolio with clear visual hierarchy, hero section, and well-structured sections.
+"css": polished, modern stylesheet using existing CSS vars --primary, --secondary, --bg, --on-primary, --on-secondary, --on-bg (do NOT redefine them; use var(--bg) for page bg and var(--on-bg) for default text). Include clean spacing, responsive grid layout, subtle card hover transitions, styled skill pills/badges, readable typography scale, and clear focus states, while staying compact enough to complete cleanly without truncation.
+"js": clean, concise script (contact form must build a mailto: link via JS, never submit a <form>).
 Rules:
 - If Profile photo is "provided", render <img class="avatar" src="" alt="..." style="object-fit:cover"> in hero; if "none", omit <img>.
 - Never invent facts, employers, history, dates, awards, metrics, testimonials, or links not in the data; omit empty sections.
@@ -216,7 +216,7 @@ async function callGroq(userPrompt) {
     },
     body: JSON.stringify({
       model: groqModel,
-      max_completion_tokens: 8192,
+      max_completion_tokens: 12288,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemInstruction },
