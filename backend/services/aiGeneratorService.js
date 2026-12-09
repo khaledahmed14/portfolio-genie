@@ -29,8 +29,8 @@ async function getAiDispatcher() {
 }
 
 const systemInstruction = `Return ONLY a valid JSON object with keys: "html", "css", "js", "summary" (all strings, no markdown).
-"html": clean semantic BODY markup only (no html/head/body/script tags) for a modern single-page developer portfolio with clear visual hierarchy, hero section, and well-structured sections.
-"css": polished, modern stylesheet using existing CSS vars --primary, --secondary, --bg, --on-primary, --on-secondary, --on-bg (do NOT redefine them; use var(--bg) for page bg and var(--on-bg) for default text). Include clean spacing, responsive grid layout, subtle card hover transitions, styled skill pills/badges, readable typography scale, and clear focus states, while staying compact enough to complete cleanly without truncation.
+"html": clean semantic BODY markup only (no html/head/body/script tags) for a modern, well-structured single-page developer portfolio with a distinct hero header, clear section spacing, cards for projects, pill tags for skills, and a clean contact area.
+"css": refined, modern stylesheet using existing CSS vars --primary, --secondary, --bg, --on-primary, --on-secondary, --on-bg (do NOT redefine them; use var(--bg) for page bg and var(--on-bg) for default text). Use subtle surface accents (such as color-mix with --primary or --secondary), soft borders, generous padding, responsive CSS grid, smooth hover transitions on cards/buttons/links, strong text contrast, and clear :focus-visible outlines, while keeping CSS concise enough to finish cleanly without truncation.
 "js": clean, concise script (contact form must build a mailto: link via JS, never submit a <form>).
 Rules:
 - If Profile photo is "provided", render <img class="avatar" src="" alt="..." style="object-fit:cover"> in hero; if "none", omit <img>.
@@ -216,6 +216,7 @@ async function callGroq(userPrompt) {
     },
     body: JSON.stringify({
       model: groqModel,
+      temperature: 0.6,
       max_completion_tokens: 12288,
       response_format: { type: "json_object" },
       messages: [
