@@ -7,8 +7,6 @@ const { toSafeUrl, toSocialUrl, toMailto } = require("../utils/safeLinks");
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
-const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const SAFE_AVATAR =
   /^(?:https?:\/\/[^\s"'<>]+|data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
 
@@ -182,32 +180,6 @@ async function requestAI(provider, url, options) {
       throw new AppError(`${provider} API is unreachable or timed out`, 502);
     }
   }
-}
-
-async function callGemini(userPrompt, modelOverride) {
-  const model =
-    modelOverride || configEnv.ai.geminiModel || DEFAULT_GEMINI_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const data = await requestAI("Gemini", url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": configEnv.ai.geminiApiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      generationConfig: { responseMimeType: "application/json" },
-    }),
-  });
-  const text =
-    data.candidates &&
-    data.candidates[0] &&
-    data.candidates[0].content &&
-    data.candidates[0].content.parts &&
-    data.candidates[0].content.parts[0] &&
-    data.candidates[0].content.parts[0].text;
-  return parseModelJson(text);
 }
 
 async function callOpenAI(userPrompt) {
@@ -394,42 +366,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
   let result;
   let isFallback = false;
 
-  if (configEnv.ai.geminiApiKey) {
-    const primaryModel = configEnv.ai.geminiModel || DEFAULT_GEMINI_MODEL;
-    const fallbackModel =
-      configEnv.ai.geminiFallbackModel || DEFAULT_GEMINI_FALLBACK_MODEL;
-    try {
-      result = await callGemini(userPrompt, primaryModel);
-    } catch (primaryErr) {
-      console.error(
-        `[Gemini] primary model (${primaryModel}) failed, trying fallback model (${fallbackModel}):`,
-        primaryErr?.message || primaryErr,
-      );
-      try {
-        result = await callGemini(userPrompt, fallbackModel);
-      } catch (fallbackErr) {
-        console.error(
-          `[Gemini] fallback model (${fallbackModel}) failed:`,
-          fallbackErr?.message || fallbackErr,
-        );
-        if (groqApiKey) {
-          try {
-            result = await callGroq(userPrompt);
-          } catch (groqErr) {
-            console.error(
-              "[Groq] fallback failed, using built-in template:",
-              groqErr?.message || groqErr,
-            );
-            result = buildFallback({ intake, config: safeConfig, repositories });
-            isFallback = true;
-          }
-        } else {
-          result = buildFallback({ intake, config: safeConfig, repositories });
-          isFallback = true;
-        }
-      }
-    }
-  } else if (groqApiKey) {
+  if (groqApiKey) {
     try {
       result = await callGroq(userPrompt);
     } catch (groqErr) {
@@ -437,7 +374,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
         "[Groq] failed:",
         groqErr?.message || groqErr,
       );
-      if (configEnv.ai.openaiApiKey) {
+      if (configEnv.ai?.openaiApiKey) {
         try {
           result = await callOpenAI(userPrompt);
         } catch (openaiErr) {
@@ -453,7 +390,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
         isFallback = true;
       }
     }
-  } else if (configEnv.ai.openaiApiKey) {
+  } else if (configEnv.ai?.openaiApiKey) {
     try {
       result = await callOpenAI(userPrompt);
     } catch (openaiErr) {
@@ -479,3 +416,10 @@ async function generatePortfolioCode({ intake, config, repositories }) {
 }
 
 module.exports = { generatePortfolioCode, buildUserPrompt, buildFallback };
+```[cite: 12]
+
+### أوامر الرفع السريعة بعد التعديل:
+```bash
+git add backend/services/aiGeneratorService.js
+git commit -m "Use Groq as primary AI provider without Gemini fallback"
+git push
