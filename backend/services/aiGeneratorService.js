@@ -416,10 +416,3 @@ async function generatePortfolioCode({ intake, config, repositories }) {
 }
 
 module.exports = { generatePortfolioCode, buildUserPrompt, buildFallback };
-```[cite: 12]
-
-### أوامر الرفع السريعة بعد التعديل:
-```bash
-git add backend/services/aiGeneratorService.js
-git commit -m "Use Groq as primary AI provider without Gemini fallback"
-git push
