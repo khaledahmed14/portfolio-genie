@@ -5,6 +5,8 @@ const { escapeHtml } = require("./portfolioDocument");
 const { toSafeUrl, toSocialUrl, toMailto } = require("../utils/safeLinks");
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
 const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const SAFE_AVATAR =
@@ -229,6 +231,31 @@ async function callOpenAI(userPrompt) {
   return parseModelJson(text);
 }
 
+async function callGroq(userPrompt) {
+  const groqApiKey = configEnv.ai?.groqApiKey || process.env.GROQ_API_KEY;
+  const groqModel =
+    configEnv.ai?.groqModel || process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
+
+  const data = await requestAI("Groq", GROQ_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${groqApiKey}`,
+    },
+    body: JSON.stringify({
+      model: groqModel,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemInstruction },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+  const text =
+    data.choices && data.choices[0] && data.choices[0].message?.content;
+  return parseModelJson(text);
+}
+
 /* ---------- Built-in template (used when no AI key is configured or AI fails) ---------- */
 
 const FALLBACK_CSS = (
@@ -363,6 +390,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
     repositories,
   });
 
+  const groqApiKey = configEnv.ai?.groqApiKey || process.env.GROQ_API_KEY;
   let result;
   let isFallback = false;
 
@@ -381,9 +409,46 @@ async function generatePortfolioCode({ intake, config, repositories }) {
         result = await callGemini(userPrompt, fallbackModel);
       } catch (fallbackErr) {
         console.error(
-          `[Gemini] fallback model (${fallbackModel}) failed, using built-in template:`,
+          `[Gemini] fallback model (${fallbackModel}) failed:`,
           fallbackErr?.message || fallbackErr,
         );
+        if (groqApiKey) {
+          try {
+            result = await callGroq(userPrompt);
+          } catch (groqErr) {
+            console.error(
+              "[Groq] fallback failed, using built-in template:",
+              groqErr?.message || groqErr,
+            );
+            result = buildFallback({ intake, config: safeConfig, repositories });
+            isFallback = true;
+          }
+        } else {
+          result = buildFallback({ intake, config: safeConfig, repositories });
+          isFallback = true;
+        }
+      }
+    }
+  } else if (groqApiKey) {
+    try {
+      result = await callGroq(userPrompt);
+    } catch (groqErr) {
+      console.error(
+        "[Groq] failed:",
+        groqErr?.message || groqErr,
+      );
+      if (configEnv.ai.openaiApiKey) {
+        try {
+          result = await callOpenAI(userPrompt);
+        } catch (openaiErr) {
+          console.error(
+            "[OpenAI] failed, using built-in template:",
+            openaiErr?.message || openaiErr,
+          );
+          result = buildFallback({ intake, config: safeConfig, repositories });
+          isFallback = true;
+        }
+      } else {
         result = buildFallback({ intake, config: safeConfig, repositories });
         isFallback = true;
       }
