@@ -59,31 +59,48 @@ function enforceAvatarSrc(html, avatar) {
   return html;
 }
 
+function guardMediaSizing(css) {
+  const guard =
+    "\nimg{max-width:100%;height:auto}.hero .avatar,img.avatar{width:108px;height:108px;max-width:108px;max-height:108px;border-radius:999px;object-fit:cover;flex-shrink:0}";
+  return `${String(css || "")}${guard}`;
+}
+
+function isUsableAiResult(result) {
+  if (!result || typeof result !== "object") return false;
+  const html = String(result.html || "").trim();
+  const css = String(result.css || "").trim();
+  return html.length >= 120 && css.length >= 80;
+}
+
 function formatExperiencesForPrompt(experiences) {
   if (!Array.isArray(experiences) || experiences.length === 0) return "none";
-  return experiences
-    .slice(0, 5)
-    .map((exp) => {
-      const role = String(exp?.role || "").trim();
-      const company = String(exp?.company || "").trim();
-      const period = String(exp?.period || "").trim();
-      const desc = String(exp?.description || "").trim().slice(0, 90);
-      const header = [role, company ? `@ ${company}` : "", period ? `(${period})` : ""]
-        .filter(Boolean)
-        .join(" ");
-      return desc ? `${header}: ${desc}` : header;
-    })
-    .filter(Boolean)
-    .join(" | ") || "none";
+  return (
+    experiences
+      .slice(0, 5)
+      .map((exp) => {
+        const role = String(exp?.role || "").trim();
+        const company = String(exp?.company || "").trim();
+        const period = String(exp?.period || "").trim();
+        const desc = String(exp?.description || "").trim().slice(0, 90);
+        const header = [
+          role,
+          company ? `@ ${company}` : "",
+          period ? `(${period})` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return desc ? `${header}: ${desc}` : header;
+      })
+      .filter(Boolean)
+      .join(" | ") || "none"
+  );
 }
 
 function buildUserPrompt({ intake, config, repositories }) {
   const c = withConfigDefaults(config);
   const avatar = sanitizeAvatar(intake.avatarUrl);
   const promptAvatar = avatar ? "provided" : "none";
-  const sections = c.sections
-    .filter((s) => s.enabled)
-    .map((s) => s.title);
+  const sections = c.sections.filter((s) => s.enabled).map((s) => s.title);
   const repos = (repositories || [])
     .slice(0, Math.min(c.projectCount, 4))
     .map((r) => {
@@ -255,12 +272,13 @@ const FALLBACK_CSS = (
   dark,
 ) => `*{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.65;background:var(--bg);color:var(--on-bg);-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto}
 a{color:var(--primary);transition:color .2s ease,opacity .2s ease}
 a:hover{opacity:.88}
 .wrap{max-width:1020px;margin:0 auto;padding:0 24px}
 .hero{position:relative;padding:88px 0 64px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent);background:radial-gradient(900px 360px at 15% 0%,color-mix(in srgb,var(--primary) 24%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 12%,transparent),color-mix(in srgb,var(--secondary) 12%,transparent))}
 .hero-inner{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
-.avatar{width:108px;height:108px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);box-shadow:0 12px 30px color-mix(in srgb,var(--primary) 28%,transparent);flex-shrink:0}
+.avatar{width:108px;height:108px;max-width:108px;max-height:108px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);box-shadow:0 12px 30px color-mix(in srgb,var(--primary) 28%,transparent);flex-shrink:0}
 .hero-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.8rem;font-weight:600;background:color-mix(in srgb,var(--primary) 15%,transparent);color:var(--primary);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);margin-bottom:12px}
 .hero h1{font-size:clamp(2.1rem,5vw,3.5rem);line-height:1.12;letter-spacing:-.025em;margin:0 0 10px}
 .hero p{font-size:1.15rem;margin:0;opacity:.84;max-width:64ch}
@@ -306,7 +324,9 @@ function buildFallback({ intake, config, repositories }) {
 
   const projects = (repositories || []).slice(0, c.projectCount);
   const skills = intake.skills || [];
-  const experiences = Array.isArray(intake.experiences) ? intake.experiences : [];
+  const experiences = Array.isArray(intake.experiences)
+    ? intake.experiences
+    : [];
   let formRendered = false;
 
   const builders = {
@@ -341,7 +361,7 @@ function buildFallback({ intake, config, repositories }) {
           (String(item.role || "").trim() ||
             String(item.company || "").trim() ||
             String(item.period || "").trim() ||
-            String(item.description || "").trim())
+            String(item.description || "").trim()),
       );
       if (!validExp.length) return "";
       return `<section id="experience"><div class="wrap"><h2>Experience</h2><div class="exp-list">${validExp
@@ -467,12 +487,20 @@ async function generatePortfolioCode({ intake, config, repositories }) {
     isFallback = true;
   }
 
+  if (!isFallback && !isUsableAiResult(result)) {
+    result = buildFallback({ intake, config: safeConfig, repositories });
+    isFallback = true;
+  }
+
+  const finalCss = isFallback ? result.css : guardMediaSizing(result.css);
+
   return {
     ...result,
+    css: finalCss,
     html: enforceAvatarSrc(result.html, avatar),
     isFallback,
     // Lets the UI warn when the model ignored the requested colors.
-    usesThemeColors: /var\(\s*--(primary|secondary|bg)\b/.test(result.css),
+    usesThemeColors: /var\(\s*--(primary|secondary|bg)\b/.test(finalCss),
   };
 }
 
