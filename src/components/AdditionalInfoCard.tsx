@@ -5,7 +5,7 @@ import { faEnvelope } from "@fortawesome/free-regular-svg-icons";
 import { faLinkedinIn, faXTwitter } from "@fortawesome/free-brands-svg-icons";
 import { faGlobe } from "@fortawesome/free-solid-svg-icons";
 import { useIntake } from "../context/IntakeContext";
-import type { IntakeTextField } from "../types/portfolio";
+import type { ExperienceItem, IntakeTextField } from "../types/portfolio";
 
 const SUGGESTED_SKILLS: string[] = [
   "GraphQL",
@@ -33,10 +33,16 @@ function isTextField(name: string): name is IntakeTextField {
 }
 
 export default function AdditionalInfoCard() {
-  const { intake, updateField, setSkills } = useIntake();
-  const { bio, skills } = intake;
+  const { intake, updateField, setSkills, setExperiences } = useIntake();
+  const { bio, skills, experiences } = intake;
 
   const [newSkill, setNewSkill] = useState<string>("");
+  const [role, setRole] = useState<string>("");
+  const [company, setCompany] = useState<string>("");
+  const [period, setPeriod] = useState<string>("");
+  const [description, setDescription] = useState<string>("");
+  const [tagsInput, setTagsInput] = useState<string>("");
+  const [expError, setExpError] = useState<string>("");
 
   const handleField = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -84,8 +90,47 @@ export default function AdditionalInfoCard() {
     addSkill(newSkill);
   };
 
+  const handleAddExperience = (): void => {
+    const trimmedRole = role.trim();
+    const trimmedCompany = company.trim();
+    const trimmedPeriod = period.trim();
+    const trimmedDesc = description.trim();
+    const parsedTags = tagsInput
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    if (!trimmedRole && !trimmedCompany) {
+      setExpError("Enter at least a role/job title or company/organization.");
+      return;
+    }
+
+    setExpError("");
+
+    const entry: ExperienceItem = {
+      id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      role: trimmedRole || "Role",
+      company: trimmedCompany,
+      period: trimmedPeriod,
+      description: trimmedDesc,
+      tags: parsedTags,
+    };
+
+    setExperiences((prev) => [...prev, entry]);
+    setRole("");
+    setCompany("");
+    setPeriod("");
+    setDescription("");
+    setTagsInput("");
+  };
+
+  const handleRemoveExperience = (id: string): void => {
+    setExperiences((prev) => prev.filter((item) => item.id !== id));
+  };
+
   return (
-    <div className="w-full max-w-[1130px] mx-auto bg-venom-card border border-venom-border backdrop-blur-md p-4 sm:p-6 rounded-2xl flex flex-col gap-4 text-venom-text transition-colors duration-300 shadow-xl">
+    <div className="w-full max-w-[1130px] mx-auto bg-venom-card border border-venom-border backdrop-blur-md p-4 sm:p-6 rounded-2xl flex flex-col gap-5 text-venom-text transition-colors duration-300 shadow-xl">
       <div className="flex items-center gap-3">
         <span className="shrink-0 w-[30px] h-[30px] text-venom-gold font-medium text-[13px] bg-venom-gold/15 border border-venom-gold/30 rounded-lg flex justify-center items-center">
           B
@@ -99,6 +144,7 @@ export default function AdditionalInfoCard() {
           </h3>
         </div>
       </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="flex flex-col gap-2 min-w-0">
           <label htmlFor="name-input" className="text-venom-secondary text-left self-start font-semibold text-[13px]">
@@ -133,6 +179,7 @@ export default function AdditionalInfoCard() {
           </div>
         </div>
       </div>
+
       <div className="flex flex-col gap-2">
         <div className="flex justify-between items-center gap-2">
           <label htmlFor="bio-input" className="text-venom-secondary font-semibold text-[13px]">
@@ -152,6 +199,163 @@ export default function AdditionalInfoCard() {
           className="w-full min-h-[130px] resize-y bg-venom-input border border-venom-border rounded-2xl outline-none px-4 py-3 text-[15px] text-venom-text placeholder:text-venom-muted transition-all duration-300 focus:border-venom-gold focus:shadow-[0_0_15px_var(--gold-glow)] hover:shadow-[0_0_15px_var(--gold-glow)]"
         ></textarea>
       </div>
+
+      {/* Dynamic Work Experience Builder */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-venom-border bg-venom-card/40 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[13px] font-semibold text-venom-text">
+              Work Experience (add one or more entries)
+            </h3>
+            <p className="text-[11px] text-venom-muted">
+              Add your roles, companies/organizations, timeline, and description.
+            </p>
+          </div>
+          <span className="rounded-full border border-venom-border bg-venom-input px-2.5 py-1 text-[11px] font-mono text-venom-gold">
+            {experiences.length} {experiences.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="exp-role-input" className="text-[11px] text-venom-secondary">
+              Role / Job Title
+            </label>
+            <input
+              id="exp-role-input"
+              type="text"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              placeholder="e.g. Mobile Developer / Backend Intern"
+              className="w-full rounded-xl border border-venom-border bg-venom-input px-3 py-2 text-xs text-venom-text outline-none transition focus:border-venom-gold"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="exp-company-input" className="text-[11px] text-venom-secondary">
+              Company / Organization
+            </label>
+            <input
+              id="exp-company-input"
+              type="text"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder="e.g. Studio / Freelance / Company"
+              className="w-full rounded-xl border border-venom-border bg-venom-input px-3 py-2 text-xs text-venom-text outline-none transition focus:border-venom-gold"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="exp-period-input" className="text-[11px] text-venom-secondary">
+              Period / Duration
+            </label>
+            <input
+              id="exp-period-input"
+              type="text"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              placeholder="e.g. 2025 – Present"
+              className="w-full rounded-xl border border-venom-border bg-venom-input px-3 py-2 text-xs text-venom-text outline-none transition focus:border-venom-gold"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="exp-desc-input" className="text-[11px] text-venom-secondary">
+            Description & key impact
+          </label>
+          <textarea
+            id="exp-desc-input"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Describe what you built, owned, or improved in this role..."
+            className="w-full resize-y rounded-xl border border-venom-border bg-venom-input px-3 py-2 text-xs text-venom-text outline-none transition focus:border-venom-gold"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-col gap-1">
+            <label htmlFor="exp-tags-input" className="text-[11px] text-venom-secondary">
+              Tools / Highlights (optional, comma-separated)
+            </label>
+            <input
+              id="exp-tags-input"
+              type="text"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+              placeholder="e.g. Flutter, Kotlin, REST APIs"
+              className="w-full rounded-xl border border-venom-border bg-venom-input px-3 py-2 text-xs text-venom-text outline-none transition focus:border-venom-gold"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAddExperience}
+            className="sm:self-end rounded-xl bg-venom-gold px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-venom-gold-hover cursor-pointer"
+          >
+            + Add experience
+          </button>
+        </div>
+
+        {expError && (
+          <p className="text-xs font-medium text-red-400">{expError}</p>
+        )}
+
+        {experiences.length > 0 && (
+          <div className="mt-1 space-y-2.5">
+            {experiences.map((exp) => (
+              <div
+                key={exp.id}
+                className="flex flex-col justify-between gap-2 rounded-xl border border-venom-border bg-venom-input p-3 sm:flex-row sm:items-start"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-venom-text">
+                      {exp.role}
+                    </span>
+                    {exp.company && (
+                      <span className="text-xs text-venom-gold">
+                        · {exp.company}
+                      </span>
+                    )}
+                    {exp.period && (
+                      <span className="text-[11px] font-mono text-venom-muted">
+                        ({exp.period})
+                      </span>
+                    )}
+                  </div>
+                  {exp.description && (
+                    <p className="mt-1 text-xs leading-5 text-venom-secondary">
+                      {exp.description}
+                    </p>
+                  )}
+                  {exp.tags && exp.tags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {exp.tags.map((tag) => (
+                        <span
+                          key={`${exp.id}-${tag}`}
+                          className="rounded-full bg-venom-gold/15 px-2 py-0.5 text-[10px] font-mono text-venom-gold"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveExperience(exp.id)}
+                  className="self-start rounded-lg border border-venom-border px-2.5 py-1 text-[11px] text-venom-secondary transition hover:border-red-500/40 hover:text-red-400 cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-col gap-3 font-['JetBrains_Mono']">
         <h3 className="text-[13px] font-semibold text-venom-text font-['Plus_Jakarta_Sans']">
           Skills & tools (press Enter or comma to add)
@@ -207,6 +411,7 @@ export default function AdditionalInfoCard() {
           ))}
         </div>
       </div>
+
       <div className="flex flex-col gap-3 font-['Plus_Jakarta_Sans']">
         <h3 className="text-[13px] font-semibold text-venom-text">
           Contact & Social Links

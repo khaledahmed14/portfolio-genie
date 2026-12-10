@@ -200,48 +200,72 @@ function ProjectsSection({ number, projectCount, toggles }: SectionProps) {
 }
 
 function ExperienceSection({ number }: SectionProps) {
+  const { intake } = useIntake();
+  const experiences = (intake.experiences || []).filter(
+    (item) =>
+      item.role.trim() ||
+      item.company.trim() ||
+      item.period.trim() ||
+      item.description.trim()
+  );
+
   return (
     <section id="work-experience" className={sectionClass}>
-      <SectionHeader number={number} title="Work Experience" meta="career journey" />
-      <div className="space-y-3 pl-1 sm:pl-9">
-        <article className="rounded-[16px] border border-venom-border bg-venom-input p-4 transition hover:border-venom-gold/50">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-            <div>
-              <h3 className="text-sm font-semibold text-venom-text">Front-End Developer Intern</h3>
-              <p className="mt-1 text-xs text-venom-gold">Tech Company</p>
-            </div>
-            <span className={`text-[11px] text-venom-muted ${monoFont}`}>2025 – Present</span>
-          </div>
-          <p className="mt-3 text-xs leading-6 text-venom-secondary">
-            Building responsive web interfaces using React, JavaScript, and Tailwind CSS while
-            improving usability and accessibility.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {["React", "JavaScript", "Tailwind CSS"].map((skill) => (
-              <span
-                key={skill}
-                className={`rounded-full bg-venom-gold/15 px-2.5 py-1 text-[10px] text-venom-gold ${monoFont}`}
-              >
-                {skill}
-              </span>
-            ))}
-          </div>
-        </article>
+      <SectionHeader
+        number={number}
+        title="Work Experience"
+        meta={`${experiences.length} ${experiences.length === 1 ? "item" : "items"}`}
+      />
 
-        <article className="rounded-[16px] border border-venom-border bg-venom-input p-4 transition hover:border-venom-gold/50">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-            <div>
-              <h3 className="text-sm font-semibold text-venom-text">Personal Projects</h3>
-              <p className="mt-1 text-xs text-venom-gold">Independent Development</p>
-            </div>
-            <span className={`text-[11px] text-venom-muted ${monoFont}`}>Ongoing</span>
-          </div>
-          <p className="mt-3 text-xs leading-6 text-venom-secondary">
-            Creating web applications and exploring AI and cybersecurity concepts through hands-on
-            projects and continuous learning.
-          </p>
-        </article>
-      </div>
+      {experiences.length === 0 ? (
+        <p className="pl-1 text-xs text-venom-muted sm:pl-9">
+          Add your work experience entries in the Intake step and they will appear here.
+        </p>
+      ) : (
+        <div className="space-y-3 pl-1 sm:pl-9">
+          {experiences.map((exp) => (
+            <article
+              key={exp.id}
+              className="rounded-[16px] border border-venom-border bg-venom-input p-4 transition hover:border-venom-gold/50"
+            >
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                <div>
+                  <h3 className="text-sm font-semibold text-venom-text">
+                    {exp.role.trim() || "Experience"}
+                  </h3>
+                  {exp.company.trim() && (
+                    <p className="mt-1 text-xs text-venom-gold">{exp.company.trim()}</p>
+                  )}
+                </div>
+                {exp.period.trim() && (
+                  <span className={`text-[11px] text-venom-muted ${monoFont}`}>
+                    {exp.period.trim()}
+                  </span>
+                )}
+              </div>
+
+              {exp.description.trim() && (
+                <p className="mt-3 text-xs leading-6 text-venom-secondary">
+                  {exp.description.trim()}
+                </p>
+              )}
+
+              {exp.tags && exp.tags.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {exp.tags.map((tag) => (
+                    <span
+                      key={`${exp.id}-${tag}`}
+                      className={`rounded-full bg-venom-gold/15 px-2.5 py-1 text-[10px] text-venom-gold ${monoFont}`}
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

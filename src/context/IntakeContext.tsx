@@ -8,6 +8,8 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import type {
+  ExperienceItem,
+  ExperiencesUpdater,
   IntakeContextType,
   IntakeData,
   IntakeTextField,
@@ -22,6 +24,7 @@ export const DEFAULT_INTAKE: IntakeData = {
   title: "",
   bio: "",
   skills: ["React", "TypeScript", "Node.js", "Docker", "Tailwind CSS", "MongoDB"],
+  experiences: [],
   email: "",
   linkedin: "",
   twitter: "",
@@ -32,6 +35,43 @@ const STORAGE_KEY = "portfolio-intake-v1";
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function normalizeExperiences(value: unknown): ExperienceItem[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item, idx): ExperienceItem | null => {
+      if (typeof item !== "object" || item === null) return null;
+      const obj = item as Record<string, unknown>;
+      const role = asString(obj.role).trim();
+      const company = asString(obj.company).trim();
+      const period = asString(obj.period).trim();
+      const description = asString(obj.description).trim();
+      const tags = Array.isArray(obj.tags)
+        ? obj.tags
+            .filter((t): t is string => typeof t === "string")
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .slice(0, 8)
+        : [];
+
+      if (!role && !company && !period && !description && tags.length === 0) {
+        return null;
+      }
+
+      return {
+        id:
+          typeof obj.id === "string" && obj.id.trim()
+            ? obj.id.trim()
+            : `exp-${idx + 1}-${Date.now().toString(36)}`,
+        role,
+        company,
+        period,
+        description,
+        tags,
+      };
+    })
+    .filter((entry): entry is ExperienceItem => entry !== null);
 }
 
 /** Turns anything (localStorage, a server response) into a valid IntakeData. */
@@ -48,6 +88,7 @@ function normalizeIntake(saved: unknown): IntakeData {
     skills: Array.isArray(s.skills)
       ? s.skills.filter((x): x is string => typeof x === "string")
       : DEFAULT_INTAKE.skills,
+    experiences: normalizeExperiences(s.experiences),
     email: asString(s.email),
     linkedin: asString(s.linkedin),
     twitter: asString(s.twitter),
@@ -96,13 +137,21 @@ export function IntakeProvider({ children }: IntakeProviderProps) {
     }));
   }, []);
 
+  const setExperiences = useCallback((updater: ExperiencesUpdater) => {
+    setIntake((prev) => ({
+      ...prev,
+      experiences:
+        typeof updater === "function" ? updater(prev.experiences) : updater,
+    }));
+  }, []);
+
   const replaceIntake = useCallback((data: unknown) => {
     setIntake(normalizeIntake(data));
   }, []);
 
   const value = useMemo<IntakeContextType>(
-    () => ({ intake, updateField, setSkills, replaceIntake }),
-    [intake, updateField, setSkills, replaceIntake]
+    () => ({ intake, updateField, setSkills, setExperiences, replaceIntake }),
+    [intake, updateField, setSkills, setExperiences, replaceIntake]
   );
 
   return (

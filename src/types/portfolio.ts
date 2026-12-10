@@ -10,6 +10,15 @@ export interface ThemeContextType {
 }
 
 /* ---------- Intake ---------- */
+export interface ExperienceItem {
+  id: string;
+  role: string;
+  company: string;
+  period: string;
+  description: string;
+  tags?: string[];
+}
+
 export interface IntakeData {
   profileUrl: string;
   avatarUrl: string;
@@ -17,20 +26,26 @@ export interface IntakeData {
   title: string;
   bio: string;
   skills: string[];
+  experiences: ExperienceItem[];
   email: string;
   linkedin: string;
   twitter: string;
   website: string;
 }
 
-export type IntakeTextField = Exclude<keyof IntakeData, "skills">;
+export type IntakeTextField = Exclude<keyof IntakeData, "skills" | "experiences">;
 
 export type SkillsUpdater = string[] | ((prev: string[]) => string[]);
+
+export type ExperiencesUpdater =
+  | ExperienceItem[]
+  | ((prev: ExperienceItem[]) => ExperienceItem[]);
 
 export interface IntakeContextType {
   intake: IntakeData;
   updateField: (field: IntakeTextField, value: string) => void;
   setSkills: (updater: SkillsUpdater) => void;
+  setExperiences: (updater: ExperiencesUpdater) => void;
   /** Replace everything at once (used when loading a saved portfolio). */
   replaceIntake: (data: unknown) => void;
 }

@@ -59,12 +59,30 @@ function enforceAvatarSrc(html, avatar) {
   return html;
 }
 
+function formatExperiencesForPrompt(experiences) {
+  if (!Array.isArray(experiences) || experiences.length === 0) return "none";
+  return experiences
+    .slice(0, 5)
+    .map((exp) => {
+      const role = String(exp?.role || "").trim();
+      const company = String(exp?.company || "").trim();
+      const period = String(exp?.period || "").trim();
+      const desc = String(exp?.description || "").trim().slice(0, 90);
+      const header = [role, company ? `@ ${company}` : "", period ? `(${period})` : ""]
+        .filter(Boolean)
+        .join(" ");
+      return desc ? `${header}: ${desc}` : header;
+    })
+    .filter(Boolean)
+    .join(" | ") || "none";
+}
+
 function buildUserPrompt({ intake, config, repositories }) {
   const c = withConfigDefaults(config);
   const avatar = sanitizeAvatar(intake.avatarUrl);
   const promptAvatar = avatar ? "provided" : "none";
   const sections = c.sections
-    .filter((s) => s.enabled && !/experience/i.test(s.title))
+    .filter((s) => s.enabled)
     .map((s) => s.title);
   const repos = (repositories || [])
     .slice(0, Math.min(c.projectCount, 4))
@@ -82,6 +100,7 @@ function buildUserPrompt({ intake, config, repositories }) {
     `Job title: ${intake.title}`,
     `Profile photo: ${promptAvatar}`,
     `Bio: ${String(intake.bio || "").slice(0, 220)}`,
+    `Experience: ${formatExperiencesForPrompt(intake.experiences)}`,
     `Skills: ${(intake.skills || []).slice(0, 15).join(", ")}`,
     `Links: email=${intake.email || ""}, linkedin=${intake.linkedin || ""}, twitter=${intake.twitter || ""}, website=${intake.website || ""}`,
     `Sections: ${sections.join(", ")}`,
@@ -235,29 +254,41 @@ async function callGroq(userPrompt) {
 const FALLBACK_CSS = (
   dark,
 ) => `*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.6;background:var(--bg);color:var(--on-bg)}
-a{color:var(--primary)}
-.wrap{max-width:960px;margin:0 auto;padding:0 20px}
-.hero{padding:96px 0 56px;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 20%,transparent),color-mix(in srgb,var(--secondary) 16%,transparent))}
-.hero-inner{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-.avatar{width:96px;height:96px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);flex-shrink:0}
-.hero h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.1;margin:0 0 8px}
-.hero p{font-size:1.2rem;margin:0;opacity:.85}
-section{padding:40px 0}
-h2{font-size:1.5rem;margin:0 0 20px;padding-bottom:8px;border-bottom:3px solid var(--primary);display:inline-block}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.card{padding:16px;border-radius:12px;border:1px solid ${dark ? "#1f2937" : "#e5e7eb"};background:${dark ? "#111827" : "#f9fafb"}}
-.card h3{margin:0 0 6px;font-size:1.05rem}
-.card p{margin:6px 0 0;font-size:.9rem;opacity:.85}
-.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:.85rem}
-.chip{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--secondary);color:var(--on-secondary);font-size:.85rem}
-.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}
-.btn{display:inline-block;padding:10px 18px;border-radius:10px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;border:0;cursor:pointer;font:inherit}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.65;background:var(--bg);color:var(--on-bg);-webkit-font-smoothing:antialiased}
+a{color:var(--primary);transition:color .2s ease,opacity .2s ease}
+a:hover{opacity:.88}
+.wrap{max-width:1020px;margin:0 auto;padding:0 24px}
+.hero{position:relative;padding:88px 0 64px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent);background:radial-gradient(900px 360px at 15% 0%,color-mix(in srgb,var(--primary) 24%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 12%,transparent),color-mix(in srgb,var(--secondary) 12%,transparent))}
+.hero-inner{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.avatar{width:108px;height:108px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);box-shadow:0 12px 30px color-mix(in srgb,var(--primary) 28%,transparent);flex-shrink:0}
+.hero-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.8rem;font-weight:600;background:color-mix(in srgb,var(--primary) 15%,transparent);color:var(--primary);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);margin-bottom:12px}
+.hero h1{font-size:clamp(2.1rem,5vw,3.5rem);line-height:1.12;letter-spacing:-.025em;margin:0 0 10px}
+.hero p{font-size:1.15rem;margin:0;opacity:.84;max-width:64ch}
+section{padding:52px 0;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 8%,transparent)}
+section:last-of-type{border-bottom:0}
+h2{font-size:1.45rem;letter-spacing:-.015em;margin:0 0 24px;padding-bottom:10px;border-bottom:2px solid var(--primary);display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:18px}
+.card{padding:20px;border-radius:16px;border:1px solid ${dark ? "rgba(255,255,255,.1)" : "rgba(15,23,42,.08)"};background:${dark ? "color-mix(in srgb,var(--on-bg) 4%,var(--bg))" : "color-mix(in srgb,var(--primary) 3%,#ffffff)"};box-shadow:0 6px 20px ${dark ? "rgba(0,0,0,.22)" : "rgba(15,23,42,.05)"};transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--primary) 55%,transparent);box-shadow:0 14px 28px ${dark ? "rgba(0,0,0,.32)" : "rgba(15,23,42,.1)"}}
+.card h3{margin:0 0 6px;font-size:1.08rem;font-weight:700}
+.card-sub{font-size:.88rem;font-weight:600;color:var(--primary);margin:0 0 8px}
+.card p{margin:6px 0 0;font-size:.93rem;opacity:.86}
+.exp-list{display:grid;gap:16px}
+.exp-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.exp-period{font-size:.84rem;opacity:.72;font-weight:500}
+.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;font-size:.84rem}
+.chip{display:inline-flex;align-items:center;padding:5px 13px;border-radius:999px;background:color-mix(in srgb,var(--secondary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--secondary) 35%,transparent);font-size:.84rem;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0;list-style:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:11px 20px;border-radius:12px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;border:0;cursor:pointer;font:.92rem/1.2 inherit;box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 26%,transparent);transition:transform .18s ease,box-shadow .18s ease,opacity .18s ease}
+.btn:hover{transform:translateY(-1px);box-shadow:0 10px 22px color-mix(in srgb,var(--primary) 34%,transparent)}
 .btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
-.links{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
-form{display:grid;gap:10px;max-width:480px;margin-top:20px}
-input,textarea{padding:10px;border-radius:8px;border:1px solid ${dark ? "#374151" : "#d1d5db"};background:transparent;color:inherit;font:inherit}
-footer{padding:32px 0;text-align:center;font-size:.85rem;opacity:.7}`;
+.links{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;align-items:center}
+.link-pill{display:inline-flex;align-items:center;padding:9px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--on-bg) 14%,transparent);text-decoration:none;font-size:.9rem;font-weight:500;transition:border-color .2s ease,background .2s ease}
+.link-pill:hover{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent)}
+form{display:grid;gap:14px;max-width:520px;margin-top:22px;padding:20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--on-bg) 10%,transparent);background:color-mix(in srgb,var(--on-bg) 3%,transparent)}
+label{display:grid;gap:6px;font-size:.88rem;font-weight:600}
+input,textarea{padding:11px 13px;border-radius:10px;border:1px solid ${dark ? "rgba(255,255,255,.16)" : "rgba(15,23,42,.16)"};background:${dark ? "rgba(0,0,0,.22)" : "rgba(255,255,255,.85)"};color:inherit;font:inherit}
+footer{padding:36px 0;text-align:center;font-size:.86rem;opacity:.72}`;
 
 function buildFallback({ intake, config, repositories }) {
   const c = withConfigDefaults(config);
@@ -275,6 +306,7 @@ function buildFallback({ intake, config, repositories }) {
 
   const projects = (repositories || []).slice(0, c.projectCount);
   const skills = intake.skills || [];
+  const experiences = Array.isArray(intake.experiences) ? intake.experiences : [];
   let formRendered = false;
 
   const builders = {
@@ -302,7 +334,37 @@ function buildFallback({ intake, config, repositories }) {
             })
             .join("")}</div></div></section>`
         : "",
-    "Work Experience": () => "",
+    "Work Experience": () => {
+      const validExp = experiences.filter(
+        (item) =>
+          item &&
+          (String(item.role || "").trim() ||
+            String(item.company || "").trim() ||
+            String(item.period || "").trim() ||
+            String(item.description || "").trim())
+      );
+      if (!validExp.length) return "";
+      return `<section id="experience"><div class="wrap"><h2>Experience</h2><div class="exp-list">${validExp
+        .map((item) => {
+          const role = e(String(item.role || "").trim() || "Role");
+          const company = String(item.company || "").trim();
+          const period = String(item.period || "").trim();
+          const desc = String(item.description || "").trim();
+          const tags = Array.isArray(item.tags)
+            ? item.tags.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          return `<article class="card"><div class="exp-head"><div><h3>${role}</h3>${
+            company ? `<div class="card-sub">${e(company)}</div>` : ""
+          }</div>${
+            period ? `<span class="exp-period">${e(period)}</span>` : ""
+          }</div>${desc ? `<p>${e(desc)}</p>` : ""}${
+            tags.length
+              ? `<div class="meta">${tags.map((t) => `<span class="chip">${e(t)}</span>`).join("")}</div>`
+              : ""
+          }</article>`;
+        })
+        .join("")}</div></div></section>`;
+    },
     "Technical Skills Grid": () =>
       skills.length
         ? `<section id="skills"><div class="wrap"><h2>Skills</h2><ul class="chips">${skills
@@ -322,7 +384,7 @@ function buildFallback({ intake, config, repositories }) {
       }${links
         .map(
           ([label, href]) =>
-            `<a href="${e(href)}" target="_blank" rel="noopener noreferrer">${e(label)}</a>`,
+            `<a class="link-pill" href="${e(href)}" target="_blank" rel="noopener noreferrer">${e(label)}</a>`,
         )
         .join("")}</div>${form}</div></section>`;
     },
@@ -347,7 +409,7 @@ function buildFallback({ intake, config, repositories }) {
     : "";
 
   return {
-    html: `<header class="hero"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer>`,
+    html: `<header class="hero"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><span class="hero-badge">Portfolio</span><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer>`,
     css: FALLBACK_CSS(dark),
     js,
     summary:

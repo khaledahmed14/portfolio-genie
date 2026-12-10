@@ -25,6 +25,15 @@ const color = (label) =>
       "string.base": `${label} must be a hex color like #F59E0B`,
     });
 
+const experienceItem = Joi.object({
+  id: text(80),
+  role: text(120),
+  company: text(120),
+  period: text(80),
+  description: text(800),
+  tags: Joi.array().items(Joi.string().trim().min(1).max(40)).max(12),
+});
+
 // Field names match the frontend's IntakeData exactly.
 const intake = Joi.object({
   profileUrl: text(200),
@@ -33,6 +42,7 @@ const intake = Joi.object({
   title: text(120),
   bio: text(1000),
   skills: Joi.array().items(Joi.string().trim().min(1).max(40)).max(30),
+  experiences: Joi.array().items(experienceItem).max(20),
   email: text(254),
   linkedin: text(200),
   twitter: text(200),
