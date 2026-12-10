@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import type { IntakeData, PortfolioDto } from "../types/portfolio";
+import type { ExperienceItem, IntakeData, PortfolioDto } from "../types/portfolio";
 import { ApiError, errorMessage } from "../services/apiClient";
 import {
   createPortfolio,
@@ -28,8 +28,8 @@ import { usePortfolioConfig } from "./PortfolioConfigContext";
 import { registerDraftResetter } from "../utils/sessionCleanup";
 
 /**
- * The user's portfolio as the SERVER knows it, plus the three things you can do with it:
- * generate (saves your intake + customization first), deploy, unpublish.
+- The user's portfolio as the SERVER knows it, plus the three things you can do with it:
+- generate (saves your intake + customization first), deploy, unpublish.
  */
 
 type DeployState = "idle" | "deploying" | "unpublishing";
@@ -77,6 +77,38 @@ const sanitizeAvatarForPayload = (value: string): string => {
   return clip(trimmed, 500);
 };
 
+function toExperiencesPayload(experiences: ExperienceItem[] | undefined): ExperienceItem[] {
+  if (!Array.isArray(experiences)) return [];
+  return experiences
+    .slice(0, 20)
+    .map((item, idx) => {
+      const role = clip(String(item?.role ?? ""), 120);
+      const company = clip(String(item?.company ?? ""), 120);
+      const period = clip(String(item?.period ?? ""), 80);
+      const description = clip(String(item?.description ?? ""), 800);
+      const tags = Array.isArray(item?.tags)
+        ? item.tags
+            .map((t) => clip(String(t ?? ""), 40))
+            .filter(Boolean)
+            .slice(0, 12)
+        : [];
+
+      if (!role && !company && !period && !description && tags.length === 0) {
+        return null;
+      }
+
+      return {
+        id: clip(String(item?.id ?? ""), 80) || `exp-${idx + 1}`,
+        role: role || "Role",
+        company,
+        period,
+        description,
+        tags,
+      };
+    })
+    .filter((entry): entry is ExperienceItem => entry !== null);
+}
+
 /** Trim and cut every field to the limits the backend enforces (portfolioValidator.js). */
 function toIntakePayload(intake: IntakeData): IntakeData {
   return {
@@ -89,6 +121,7 @@ function toIntakePayload(intake: IntakeData): IntakeData {
       .map((s) => clip(s, 40))
       .filter(Boolean)
       .slice(0, 30),
+    experiences: toExperiencesPayload(intake.experiences),
     email: clip(intake.email, 254),
     linkedin: clip(intake.linkedin, 200),
     twitter: clip(intake.twitter, 200),
