@@ -106,7 +106,7 @@ function toExperiencesPayload(experiences: ExperienceItem[] | undefined): Experi
         tags,
       };
     })
-    .filter((entry): entry is ExperienceItem => entry !== null);
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 }
 
 /** Trim and cut every field to the limits the backend enforces (portfolioValidator.js). */
