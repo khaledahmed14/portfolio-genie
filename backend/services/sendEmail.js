@@ -1,13 +1,22 @@
 ﻿const nodemailer = require("nodemailer");
+const config = require("../config/env");
 const AppError = require("../utils/appError");
 
+const smtpHost = config.smtp?.host || process.env.SMTP_HOST;
+const smtpPort = Number(config.smtp?.port || process.env.SMTP_PORT) || 587;
+const smtpUser = config.smtp?.user || process.env.SMTP_USER;
+const smtpPass = config.smtp?.pass || process.env.SMTP_PASS;
+const smtpFrom = config.smtp?.from || process.env.SMTP_FROM || smtpUser;
+
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT) || 587,
-  secure: false,
+  host: smtpHost,
+  port: smtpPort,
+  secure: smtpPort === 465,
+  connectionTimeout: 15_000,
+  socketTimeout: 20_000,
   auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    user: smtpUser,
+    pass: smtpPass,
   },
 });
 
@@ -20,7 +29,7 @@ const sendEmail = async ({ to, subject, html, text, signal }) => {
 
   try {
     const sendPromise = transporter.sendMail({
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      from: smtpFrom,
       to,
       subject,
       html,
@@ -49,6 +58,14 @@ const sendEmail = async ({ to, subject, html, text, signal }) => {
     if (error instanceof AppError) {
       throw error;
     }
+
+    console.error("[sendEmail] delivery error details:", {
+      message: error?.message,
+      code: error?.code,
+      response: error?.response,
+      responseCode: error?.responseCode,
+      command: error?.command,
+    });
 
     throw new AppError("Failed to send email", 502);
   } finally {
