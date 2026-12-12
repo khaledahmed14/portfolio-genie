@@ -16,13 +16,6 @@ import {
 } from "../services/githubService";
 import { registerDraftResetter } from "../utils/sessionCleanup";
 
-/**
- * The GitHub profile is fetched ONCE and shared by the Intake card, the Customize
- * settings, the live preview and the "generate" request. (Before, each of them
- * fetched on its own, which burns GitHub's 60-requests-per-hour limit and left
- * the repositories out of reach of the backend call.)
- */
-
 interface Cached {
   key: string;
   name: string;
@@ -41,6 +34,8 @@ interface GithubDataContextType {
   load: (profileUrl: string, options?: { force?: boolean }) => Promise<Repository[]>;
   /** Seed from a saved portfolio, without calling GitHub. */
   seed: (profileUrl: string, repositories: Repository[]) => void;
+  /** Update cached repositories (e.g. after AI enrichment of descriptions). */
+  updateRepositories: (profileUrl: string, repositories: Repository[]) => void;
 }
 
 const STORAGE_KEY = "github-data-v1";
@@ -155,9 +150,22 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
     [store]
   );
 
+  const updateRepositories = useCallback<GithubDataContextType["updateRepositories"]>(
+    (profileUrl, repositories) => {
+      const key = githubKey(profileUrl);
+      const current = cachedRef.current;
+      if (!key || !current || current.key !== key) return;
+      store({
+        ...current,
+        repositories: repositories.slice(0, MAX_REPOSITORIES),
+      });
+    },
+    [store]
+  );
+
   const value = useMemo(
-    () => ({ cached, loadingKey, error, load, seed }),
-    [cached, loadingKey, error, load, seed]
+    () => ({ cached, loadingKey, error, load, seed, updateRepositories }),
+    [cached, loadingKey, error, load, seed, updateRepositories]
   );
 
   return <GithubDataContext.Provider value={value}>{children}</GithubDataContext.Provider>;

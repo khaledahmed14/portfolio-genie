@@ -5,6 +5,8 @@ import { faEnvelope } from "@fortawesome/free-regular-svg-icons";
 import { faLinkedinIn, faXTwitter } from "@fortawesome/free-brands-svg-icons";
 import { faGlobe } from "@fortawesome/free-solid-svg-icons";
 import { useIntake } from "../context/IntakeContext";
+import { useGithubData, useGithubFor } from "../context/GithubDataContext";
+import { enrichIntake } from "../services/portfolioService";
 import type { ExperienceItem, IntakeTextField } from "../types/portfolio";
 
 const SUGGESTED_SKILLS: string[] = [
@@ -35,6 +37,8 @@ function isTextField(name: string): name is IntakeTextField {
 export default function AdditionalInfoCard() {
   const { intake, updateField, setSkills, setExperiences } = useIntake();
   const { bio, skills, experiences } = intake;
+  const { updateRepositories } = useGithubData();
+  const gh = useGithubFor(intake.profileUrl);
 
   const [newSkill, setNewSkill] = useState<string>("");
   const [role, setRole] = useState<string>("");
@@ -43,12 +47,39 @@ export default function AdditionalInfoCard() {
   const [description, setDescription] = useState<string>("");
   const [tagsInput, setTagsInput] = useState<string>("");
   const [expError, setExpError] = useState<string>("");
+  const [enriching, setEnriching] = useState<boolean>(false);
+  const [enrichNotice, setEnrichNotice] = useState<string>("");
 
   const handleField = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ): void => {
     const { name, value } = e.target;
     if (isTextField(name)) updateField(name, value);
+  };
+
+  const handleGenerateAiCopy = async (): Promise<void> => {
+    if (enriching) return;
+    setEnriching(true);
+    setEnrichNotice("");
+    try {
+      const result = await enrichIntake({
+        name: intake.name,
+        title: intake.title,
+        skills,
+        repositories: gh.repositories,
+      });
+      if (result.bio) {
+        updateField("bio", result.bio.slice(0, 400));
+      }
+      if (Array.isArray(result.repositories) && result.repositories.length > 0 && intake.profileUrl.trim()) {
+        updateRepositories(intake.profileUrl, result.repositories);
+      }
+      setEnrichNotice("Generated editable Bio and project descriptions.");
+    } catch {
+      setEnrichNotice("Could not generate right now. You can type or edit your bio manually.");
+    } finally {
+      setEnriching(false);
+    }
   };
 
   const addSkill = (skill: string): void => {
@@ -181,13 +212,23 @@ export default function AdditionalInfoCard() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex justify-between items-center gap-2">
+        <div className="flex flex-wrap justify-between items-center gap-2">
           <label htmlFor="bio-input" className="text-venom-secondary font-semibold text-[13px]">
             Bio / About me
           </label>
-          <span className="text-venom-muted font-medium text-[13px]">
-            {bio.length} / 400
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleGenerateAiCopy()}
+              disabled={enriching}
+              className="rounded-lg border border-venom-gold/40 bg-venom-gold/15 px-3 py-1 text-xs font-semibold text-venom-gold transition hover:bg-venom-gold hover:text-slate-950 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {enriching ? "Generating..." : "AI Bio & Project Descriptions"}
+            </button>
+            <span className="text-venom-muted font-medium text-[13px]">
+              {bio.length} / 400
+            </span>
+          </div>
         </div>
         <textarea
           name="bio"
@@ -195,9 +236,12 @@ export default function AdditionalInfoCard() {
           value={bio}
           onChange={handleField}
           maxLength={400}
-          placeholder=" Write a brief bio about yourself, your skills, and your experience. This will be used to generate your portfolio content."
+          placeholder="Write or generate a brief bio about yourself, your skills, and your projects. You can edit it freely anytime."
           className="w-full min-h-[130px] resize-y bg-venom-input border border-venom-border rounded-2xl outline-none px-4 py-3 text-[15px] text-venom-text placeholder:text-venom-muted transition-all duration-300 focus:border-venom-gold focus:shadow-[0_0_15px_var(--gold-glow)] hover:shadow-[0_0_15px_var(--gold-glow)]"
         ></textarea>
+        {enrichNotice && (
+          <p className="text-xs text-venom-gold">{enrichNotice}</p>
+        )}
       </div>
 
       {/* Dynamic Work Experience Builder */}

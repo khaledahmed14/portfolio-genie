@@ -178,6 +178,11 @@ function ProjectsSection({ number, projectCount, toggles }: SectionProps) {
               <h3 className="text-xs font-medium leading-5 text-venom-text sm:text-[13px]">
                 {repo.name}
               </h3>
+              {repo.description && (
+                <p className="mt-1.5 text-[11px] leading-relaxed text-venom-secondary">
+                  {repo.description}
+                </p>
+              )}
               {toggles.showStars && (
                 <p className="mt-2 flex items-center gap-1 text-[11px] text-venom-gold">
                   <span aria-hidden="true">★</span>

@@ -15,8 +15,28 @@ export interface PortfolioPayload {
   repositories: Repository[];
 }
 
+export interface EnrichIntakeInput {
+  name: string;
+  title: string;
+  skills: string[];
+  repositories: Repository[];
+}
+
+export interface EnrichIntakeResponse {
+  bio: string;
+  repositories: Repository[];
+}
+
 // Generating calls an AI model. The server allows it up to 60 s, so wait longer than that.
 const GENERATE_TIMEOUT_MS = 3000_000;
+
+/** POST /portfolio/enrich-intake -> { bio, repositories } */
+export async function enrichIntake(payload: EnrichIntakeInput): Promise<EnrichIntakeResponse> {
+  const { data } = await api.post<EnrichIntakeResponse>("/portfolio/enrich-intake", payload, {
+    timeoutMs: GENERATE_TIMEOUT_MS,
+  });
+  return data;
+}
 
 /** POST /portfolio  { intake, config, repositories } -> 201 { portfolio } */
 export async function createPortfolio(payload: PortfolioPayload): Promise<PortfolioDto> {

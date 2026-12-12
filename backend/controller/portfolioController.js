@@ -2,7 +2,10 @@ const crypto = require("crypto");
 const AppError = require("../utils/appError");
 const sendResponse = require("../utils/sendResponse");
 const Portfolio = require("../model/portfolioModel");
-const { generatePortfolioCode } = require("../services/aiGeneratorService");
+const {
+  generatePortfolioCode,
+  enrichIntakeWithAi,
+} = require("../services/aiGeneratorService");
 const { withConfigDefaults } = require("../services/portfolioDefaults");
 const { toClient } = require("../services/portfolioPresenter");
 
@@ -65,6 +68,36 @@ async function runGenerationInBackground({ portfolioId, userId, snapshot, starte
     } catch (saveErr) {
       console.error("[generatePortfolio status save error]:", saveErr);
     }
+  }
+}
+
+// POST /portfolio/enrich-intake
+async function enrichIntake(req, res, next) {
+  try {
+    const { name, title, skills, repositories } = req.body || {};
+    const safeSkills = Array.isArray(skills)
+      ? skills.filter((s) => typeof s === "string").map((s) => s.trim()).filter(Boolean).slice(0, 20)
+      : [];
+    const safeRepos = Array.isArray(repositories)
+      ? repositories.slice(0, 12).map((r) => ({
+          name: String(r?.name || "").trim().slice(0, 100),
+          language: String(r?.language || "Unknown").trim().slice(0, 40),
+          stars: Number(r?.stars) || 0,
+          url: String(r?.url || "").trim().slice(0, 300),
+          description: String(r?.description || "").trim().slice(0, 300),
+        }))
+      : [];
+
+    const enriched = await enrichIntakeWithAi({
+      name: String(name || "").trim().slice(0, 80),
+      title: String(title || "").trim().slice(0, 120),
+      skills: safeSkills,
+      repositories: safeRepos,
+    });
+
+    return sendResponse(res, 200, "Intake enriched", enriched);
+  } catch (err) {
+    return next(err);
   }
 }
 
@@ -257,6 +290,7 @@ async function deletePortfolio(req, res, next) {
 }
 
 module.exports = {
+  enrichIntake,
   createPortfolio,
   listPortfolios,
   getPortfolio,

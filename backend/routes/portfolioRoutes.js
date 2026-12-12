@@ -11,6 +11,7 @@ const router = express.Router();
 // (The public, shareable page lives in routes/publicRoutes.js.)
 router.use(authMiddleware);
 
+router.post("/enrich-intake", generateLimiter, controller.enrichIntake);
 router.post("/", validate(createPortfolioSchema), controller.createPortfolio);
 router.get("/", controller.listPortfolios);
 router.get("/:id", controller.getPortfolio);
