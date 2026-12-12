@@ -18,12 +18,9 @@ const BACKUP_VARIANTS = [
 
 let lastBackupVariantIndex = -1;
 
+// Rotates sequentially (0 -> 1 -> 2 -> 0...) on every failed AI attempt.
 function pickNextBackupVariantIndex() {
-  if (lastBackupVariantIndex < 0) {
-    lastBackupVariantIndex = Math.floor(Math.random() * BACKUP_VARIANTS.length);
-  } else {
-    lastBackupVariantIndex = (lastBackupVariantIndex + 1) % BACKUP_VARIANTS.length;
-  }
+  lastBackupVariantIndex = (lastBackupVariantIndex + 1) % BACKUP_VARIANTS.length;
   return lastBackupVariantIndex;
 }
 
@@ -221,7 +218,9 @@ async function requestAI(provider, url, options) {
           (retryAfterMs === null || retryAfterMs <= 12_000);
 
         if (canWait) {
-          const waitMs = retryAfterMs ? Math.min(retryAfterMs + 400, 12_000) : 2500 * attempt;
+          const waitMs = retryAfterMs
+            ? Math.min(retryAfterMs + 400, 12_000)
+            : 2500 * attempt;
           await sleep(waitMs);
           continue;
         }
@@ -364,7 +363,8 @@ function buildProjectDescription({ repo, skills }) {
 
 function buildEnrichFallback({ name, title, skills, repositories }) {
   const cleanName = String(name || "Developer").trim() || "Developer";
-  const cleanTitle = String(title || "Software Developer").trim() || "Software Developer";
+  const cleanTitle =
+    String(title || "Software Developer").trim() || "Software Developer";
   const repos = Array.isArray(repositories) ? repositories : [];
 
   const repoLanguages = [];
@@ -413,7 +413,12 @@ function buildEnrichFallback({ name, title, skills, repositories }) {
 
 async function enrichIntakeWithAi({ name, title, skills, repositories }) {
   const repos = Array.isArray(repositories) ? repositories.slice(0, 12) : [];
-  const fallback = buildEnrichFallback({ name, title, skills, repositories: repos });
+  const fallback = buildEnrichFallback({
+    name,
+    title,
+    skills,
+    repositories: repos,
+  });
   const groqApiKey = configEnv.ai?.groqApiKey || process.env.GROQ_API_KEY;
   const groqModel =
     configEnv.ai?.groqModel || process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
@@ -441,7 +446,7 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
     `Repositories:`,
     ...repos.map(
       (r, idx) =>
-        `${idx + 1}. name="${r.name}" | language="${r.language || "Unknown"}" | stars=${r.stars || 0} | existing_description="${String(r.description || "").slice(0, 140)}"`
+        `${idx + 1}. name="${r.name}" | language="${r.language || "Unknown"}" | stars=${r.stars || 0} | existing_description="${String(r.description || "").slice(0, 140)}"`,
     ),
   ].join("\n");
 
@@ -479,30 +484,56 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
         : fallback.bio;
 
     const descriptionsMap =
-      parsed?.projectDescriptions && typeof parsed.projectDescriptions === "object"
+      parsed?.projectDescriptions &&
+      typeof parsed.projectDescriptions === "object"
         ? parsed.projectDescriptions
         : {};
 
     const enrichedRepos = repos.map((repo, idx) => {
       const matchedByName =
-        typeof descriptionsMap[repo.name] === "string" && descriptionsMap[repo.name].trim()
+        typeof descriptionsMap[repo.name] === "string" &&
+        descriptionsMap[repo.name].trim()
           ? descriptionsMap[repo.name].trim()
           : "";
       const fallbackItem = fallback.repositories[idx];
       return {
         ...repo,
-        description: (matchedByName || fallbackItem?.description || "").slice(0, 240),
+        description: (
+          matchedByName ||
+          fallbackItem?.description ||
+          ""
+        ).slice(0, 240),
       };
     });
 
     return { bio: aiBio, repositories: enrichedRepos };
   } catch (err) {
-    console.warn("[Groq enrichIntakeWithAi] using fallback:", err?.message || err);
+    console.warn(
+      "[Groq enrichIntakeWithAi] using fallback:",
+      err?.message || err,
+    );
     return fallback;
   }
 }
 
 /* ---------- 3 Distinct Styling Variants (User Section Order Preserved) ---------- */
+
+const BACKUP_VARIANT_OVERRIDES_CSS = `
+[data-backup-layout="accent-border"] .hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
+[data-backup-layout="accent-border"] h2{border-bottom:3px solid var(--secondary)}
+[data-backup-layout="accent-border"] .card,[data-backup-layout="accent-border"] article{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
+[data-backup-layout="accent-border"] .chip,[data-backup-layout="accent-border"] .badge{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));border-color:color-mix(in srgb,var(--primary) 42%,var(--border))}
+[data-backup-layout="accent-border"] .btn,[data-backup-layout="accent-border"] button,[data-backup-layout="accent-border"] form,[data-backup-layout="accent-border"] input,[data-backup-layout="accent-border"] textarea{border-radius:6px}
+
+[data-backup-layout="clean-minimal"] .hero-badge{border-radius:999px;background:transparent;color:var(--secondary);border:1px solid color-mix(in srgb,var(--secondary) 45%,transparent)}
+[data-backup-layout="clean-minimal"] h2{border-bottom:1px solid color-mix(in srgb,var(--on-bg) 22%,transparent)}
+[data-backup-layout="clean-minimal"] .card,[data-backup-layout="clean-minimal"] article{border-radius:22px;background:color-mix(in srgb,var(--secondary) 5%,var(--surface));box-shadow:none}
+[data-backup-layout="clean-minimal"] .chip,[data-backup-layout="clean-minimal"] .badge{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,var(--surface));border-color:transparent}
+[data-backup-layout="clean-minimal"] .btn,[data-backup-layout="clean-minimal"] button{border-radius:999px}
+[data-backup-layout="clean-minimal"] form,[data-backup-layout="clean-minimal"] input,[data-backup-layout="clean-minimal"] textarea{border-radius:14px}
+
+[data-backup-layout="modern-elevated"] .card,[data-backup-layout="modern-elevated"] article{border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+`;
 
 function buildBackupCss(dark, variantIndex) {
   const cardBg = dark ? "#131926" : "#ffffff";
@@ -549,7 +580,6 @@ input,textarea{width:100%;padding:11px 14px;border:1px solid ${inputBorder};back
 footer{padding:32px 0;text-align:center;font-size:.86rem;opacity:.75}`;
 
   if (variantIndex === 1) {
-    // Style 2: Accent Border & Sharp Geometry
     return `${sharedBase}
 .hero{background:linear-gradient(120deg,color-mix(in srgb,var(--primary) 16%,transparent),color-mix(in srgb,var(--secondary) 14%,transparent))}
 .hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
@@ -557,23 +587,23 @@ h2{border-bottom:3px solid var(--secondary);border-radius:0}
 .card{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
 .card:hover{transform:translateX(3px);border-color:var(--secondary)}
 .chip{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 42%,transparent)}
-.btn,.link-pill,form,input,textarea{border-radius:6px}`;
+.btn,.link-pill,form,input,textarea{border-radius:6px}
+${BACKUP_VARIANT_OVERRIDES_CSS}`;
   }
 
   if (variantIndex === 2) {
-    // Style 3: Clean Minimal & Soft Pill Styling
     return `${sharedBase}
 .hero{background:transparent;border-bottom:2px solid color-mix(in srgb,var(--on-bg) 10%,transparent)}
 .hero-badge{border-radius:999px;background:transparent;color:var(--secondary);border:1px solid color-mix(in srgb,var(--secondary) 45%,transparent)}
 h2{border-bottom:1px solid color-mix(in srgb,var(--on-bg) 22%,transparent);font-weight:700}
 .card{border-radius:22px;background:color-mix(in srgb,var(--secondary) 5%,${cardBg});box-shadow:none}
 .card:hover{border-color:var(--secondary)}
-.chip{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,transparent);color:var(--on-bg);border:1px solid transparent}
+.chip{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,var(--surface));color:var(--on-bg);border:1px solid transparent}
 .btn{border-radius:999px}
-.link-pill,form,input,textarea{border-radius:14px}`;
+.link-pill,form,input,textarea{border-radius:14px}
+${BACKUP_VARIANT_OVERRIDES_CSS}`;
   }
 
-  // Style 1: Modern Elevated Cards & Glow
   return `${sharedBase}
 .hero{background:radial-gradient(920px 380px at 15% 0%,color-mix(in srgb,var(--primary) 20%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 9%,transparent),color-mix(in srgb,var(--secondary) 9%,transparent))}
 .hero-badge{border-radius:999px;background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent)}
@@ -582,10 +612,14 @@ h2{border-bottom:2px solid var(--primary)}
 .card:hover{transform:translateY(-3px);border-color:var(--primary)}
 .chip{border-radius:999px;background:color-mix(in srgb,var(--secondary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--secondary) 35%,transparent)}
 .btn{border-radius:12px}
-.link-pill,form,input,textarea{border-radius:12px}`;
+.link-pill,form,input,textarea{border-radius:12px}
+${BACKUP_VARIANT_OVERRIDES_CSS}`;
 }
 
-function buildFallback({ intake, config, repositories }, variantIndex = pickNextBackupVariantIndex()) {
+function buildFallback(
+  { intake, config, repositories },
+  variantIndex = pickNextBackupVariantIndex(),
+) {
   const idx =
     ((Number(variantIndex) % BACKUP_VARIANTS.length) + BACKUP_VARIANTS.length) %
     BACKUP_VARIANTS.length;
@@ -792,20 +826,3 @@ module.exports = {
   buildFallback,
   BACKUP_VARIANTS,
 };
-
-const BACKUP_VARIANT_OVERRIDES_CSS = `
-[data-backup-layout="accent-border"] .hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
-[data-backup-layout="accent-border"] h2{border-bottom:3px solid var(--secondary)}
-[data-backup-layout="accent-border"] .card,[data-backup-layout="accent-border"] article{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
-[data-backup-layout="accent-border"] .chip,[data-backup-layout="accent-border"] .badge{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));border-color:color-mix(in srgb,var(--primary) 42%,var(--border))}
-[data-backup-layout="accent-border"] .btn,[data-backup-layout="accent-border"] button,[data-backup-layout="accent-border"] form,[data-backup-layout="accent-border"] input,[data-backup-layout="accent-border"] textarea{border-radius:6px}
-
-[data-backup-layout="clean-minimal"] .hero-badge{border-radius:999px;background:transparent;color:var(--secondary);border:1px solid color-mix(in srgb,var(--secondary) 45%,transparent)}
-[data-backup-layout="clean-minimal"] h2{border-bottom:1px solid color-mix(in srgb,var(--on-bg) 22%,transparent)}
-[data-backup-layout="clean-minimal"] .card,[data-backup-layout="clean-minimal"] article{border-radius:22px;background:color-mix(in srgb,var(--secondary) 5%,var(--surface));box-shadow:none}
-[data-backup-layout="clean-minimal"] .chip,[data-backup-layout="clean-minimal"] .badge{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,var(--surface));border-color:transparent}
-[data-backup-layout="clean-minimal"] .btn,[data-backup-layout="clean-minimal"] button{border-radius:999px}
-[data-backup-layout="clean-minimal"] form,[data-backup-layout="clean-minimal"] input,[data-backup-layout="clean-minimal"] textarea{border-radius:14px}
-
-[data-backup-layout="modern-elevated"] .card,[data-backup-layout="modern-elevated"] article{border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
-`;
