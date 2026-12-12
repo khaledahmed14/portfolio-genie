@@ -11,9 +11,9 @@ const SAFE_AVATAR =
   /^(?:https?:\/\/[^\s"'<>]+|data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
 
 const BACKUP_VARIANTS = [
-  { id: "classic-editorial", label: "Classic Editorial" },
-  { id: "spotlight-accent", label: "Spotlight Accent" },
-  { id: "minimal-grid", label: "Minimalist Grid" },
+  { id: "modern-elevated", label: "Modern Elevated" },
+  { id: "accent-border", label: "Accent Border" },
+  { id: "clean-minimal", label: "Clean Minimal" },
 ];
 
 let lastBackupVariantIndex = -1;
@@ -502,7 +502,7 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
   }
 }
 
-/* ---------- 3 Backup Templates (used when AI fails or hits rate limit) ---------- */
+/* ---------- 3 Distinct Styling Variants (User Section Order Preserved) ---------- */
 
 function buildBackupCss(dark, variantIndex) {
   const cardBg = dark ? "#131926" : "#ffffff";
@@ -511,23 +511,22 @@ function buildBackupCss(dark, variantIndex) {
   const inputBg = dark ? "#0b0f19" : "#f8fafc";
   const inputBorder = dark ? "rgba(255,255,255,.2)" : "rgba(15,23,42,.18)";
 
-  const baseCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:hidden}
+  const sharedBase = `*{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:hidden}
 body{margin:0;overflow-x:hidden;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.65;background:var(--bg);color:var(--on-bg);-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto}
-a{color:inherit;text-decoration:none;transition:color .2s ease,opacity .2s ease}
+a{color:inherit;text-decoration:none;transition:all .2s ease}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 .hero{position:relative;padding:64px 0 52px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent)}
 .hero-inner{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
 .avatar{width:104px;height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);flex-shrink:0}
-.hero-badge{display:inline-flex;align-items:center;width:fit-content;gap:6px;padding:4px 12px;border-radius:999px;font-size:.78rem;font-weight:600;background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);margin-bottom:10px}
+.hero-badge{display:inline-flex;align-items:center;width:fit-content;gap:6px;padding:4px 12px;border-radius:999px;font-size:.78rem;font-weight:600;margin-bottom:10px}
 .hero h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.15;letter-spacing:-.025em;margin:0 0 8px}
 .hero p{font-size:1.05rem;margin:0;opacity:.88;max-width:64ch}
 section{padding:44px 0;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 8%,transparent)}
 section:last-of-type{border-bottom:0}
-h2{font-size:1.4rem;letter-spacing:-.015em;margin:0 0 22px;padding-bottom:8px;border-bottom:2px solid var(--primary);display:inline-block}
+h2{font-size:1.4rem;letter-spacing:-.015em;margin:0 0 22px;padding-bottom:8px;display:inline-block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.card{display:flex;flex-direction:column;justify-content:space-between;padding:22px;border-radius:16px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText};transition:transform .2s ease,border-color .2s ease}
-.card:hover{transform:translateY(-2px);border-color:var(--primary)}
+.card{display:flex;flex-direction:column;justify-content:space-between;padding:22px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText};transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
 .card h3{margin:0 0 8px;font-size:1.12rem;font-weight:700;color:inherit}
 .card h3 a{color:var(--primary)}
 .card h3 a:hover{text-decoration:underline}
@@ -537,40 +536,59 @@ h2{font-size:1.4rem;letter-spacing:-.015em;margin:0 0 22px;padding-bottom:8px;bo
 .exp-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .exp-period{font-size:.84rem;opacity:.75;font-weight:500}
 .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid ${dark ? "rgba(255,255,255,.1)" : "rgba(15,23,42,.08)"};font-size:.84rem}
-.chip{display:inline-flex;align-items:center;width:fit-content;padding:5px 12px;border-radius:999px;background:color-mix(in srgb,var(--secondary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--secondary) 35%,transparent);font-size:.84rem;font-weight:500}
+.chip{display:inline-flex;align-items:center;width:fit-content;padding:5px 12px;font-size:.84rem;font-weight:500}
 .chips{display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0;list-style:none}
-.btn{display:inline-flex;align-items:center;justify-content:center;width:fit-content;padding:11px 20px;border-radius:12px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;border:0;cursor:pointer;font:.92rem/1.2 inherit;transition:transform .18s ease,opacity .18s ease}
-.btn:hover{transform:translateY(-1px);opacity:.95}
+.btn{display:inline-flex;align-items:center;justify-content:center;width:fit-content;padding:11px 20px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;border:0;cursor:pointer;font:.92rem/1.2 inherit}
+.btn:hover{opacity:.92}
 .btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
-.link-pill{display:inline-flex;align-items:center;width:fit-content;padding:9px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--on-bg) 18%,transparent);color:var(--on-bg);text-decoration:none;font-size:.9rem;font-weight:500;transition:border-color .2s ease,background .2s ease}
-.link-pill:hover{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent)}
-form{display:grid;gap:14px;max-width:560px;margin-top:20px;padding:20px;border-radius:16px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText}}
+.link-pill{display:inline-flex;align-items:center;width:fit-content;padding:9px 14px;border:1px solid color-mix(in srgb,var(--on-bg) 18%,transparent);color:var(--on-bg);text-decoration:none;font-size:.9rem;font-weight:500}
+form{display:grid;gap:14px;max-width:560px;margin-top:20px;padding:20px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText}}
 label{display:grid;gap:6px;font-size:.88rem;font-weight:600;color:inherit}
-input,textarea{width:100%;padding:11px 14px;border-radius:10px;border:1px solid ${inputBorder};background:${inputBg};color:${cardText};font:inherit}
+input,textarea{width:100%;padding:11px 14px;border:1px solid ${inputBorder};background:${inputBg};color:${cardText};font:inherit}
 footer{padding:32px 0;text-align:center;font-size:.86rem;opacity:.75}`;
 
   if (variantIndex === 1) {
-    return `${baseCss}
-.hero{background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 22%,transparent),color-mix(in srgb,var(--secondary) 20%,transparent))}
-.card{border-left:4px solid var(--primary);border-radius:12px}
-.chip{border-radius:8px;background:color-mix(in srgb,var(--primary) 14%,transparent);border-color:color-mix(in srgb,var(--primary) 38%,transparent)}`;
+    // Style 2: Accent Border & Sharp Geometry
+    return `${sharedBase}
+.hero{background:linear-gradient(120deg,color-mix(in srgb,var(--primary) 16%,transparent),color-mix(in srgb,var(--secondary) 14%,transparent))}
+.hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
+h2{border-bottom:3px solid var(--secondary);border-radius:0}
+.card{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
+.card:hover{transform:translateX(3px);border-color:var(--secondary)}
+.chip{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 42%,transparent)}
+.btn,.link-pill,form,input,textarea{border-radius:6px}`;
   }
 
   if (variantIndex === 2) {
-    return `${baseCss}
-.hero{background:radial-gradient(800px 280px at 85% 0%,color-mix(in srgb,var(--secondary) 16%,transparent),transparent 70%)}
-h2{border-bottom-color:var(--secondary)}
-.card{border-radius:20px;box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.28)" : "rgba(15,23,42,.06)"}}`;
+    // Style 3: Clean Minimal & Soft Pill Styling
+    return `${sharedBase}
+.hero{background:transparent;border-bottom:2px solid color-mix(in srgb,var(--on-bg) 10%,transparent)}
+.hero-badge{border-radius:999px;background:transparent;color:var(--secondary);border:1px solid color-mix(in srgb,var(--secondary) 45%,transparent)}
+h2{border-bottom:1px solid color-mix(in srgb,var(--on-bg) 22%,transparent);font-weight:700}
+.card{border-radius:22px;background:color-mix(in srgb,var(--secondary) 5%,${cardBg});box-shadow:none}
+.card:hover{border-color:var(--secondary)}
+.chip{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,transparent);color:var(--on-bg);border:1px solid transparent}
+.btn{border-radius:999px}
+.link-pill,form,input,textarea{border-radius:14px}`;
   }
 
-  return `${baseCss}
-.hero{background:radial-gradient(920px 380px at 15% 0%,color-mix(in srgb,var(--primary) 18%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 8%,transparent),color-mix(in srgb,var(--secondary) 8%,transparent))}
-.card{box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.28)" : "rgba(15,23,42,.06)"}}`;
+  // Style 1: Modern Elevated Cards & Glow
+  return `${sharedBase}
+.hero{background:radial-gradient(920px 380px at 15% 0%,color-mix(in srgb,var(--primary) 20%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 9%,transparent),color-mix(in srgb,var(--secondary) 9%,transparent))}
+.hero-badge{border-radius:999px;background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent)}
+h2{border-bottom:2px solid var(--primary)}
+.card{border-radius:18px;box-shadow:0 10px 28px ${dark ? "rgba(0,0,0,.34)" : "rgba(15,23,42,.08)"}}
+.card:hover{transform:translateY(-3px);border-color:var(--primary)}
+.chip{border-radius:999px;background:color-mix(in srgb,var(--secondary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--secondary) 35%,transparent)}
+.btn{border-radius:12px}
+.link-pill,form,input,textarea{border-radius:12px}`;
 }
 
 function buildFallback({ intake, config, repositories }, variantIndex = pickNextBackupVariantIndex()) {
-  const idx = ((Number(variantIndex) % BACKUP_VARIANTS.length) + BACKUP_VARIANTS.length) % BACKUP_VARIANTS.length;
+  const idx =
+    ((Number(variantIndex) % BACKUP_VARIANTS.length) + BACKUP_VARIANTS.length) %
+    BACKUP_VARIANTS.length;
   const variant = BACKUP_VARIANTS[idx];
   const c = withConfigDefaults(config);
   const e = escapeHtml;
@@ -674,6 +692,7 @@ function buildFallback({ intake, config, repositories }, variantIndex = pickNext
     },
   };
 
+  // Preserves the exact order and enabled state chosen by the user.
   const body = c.sections
     .filter((s) => s.enabled)
     .map((s) => (builders[s.title] ? builders[s.title]() : ""))
@@ -693,10 +712,10 @@ function buildFallback({ intake, config, repositories }, variantIndex = pickNext
     : "";
 
   return {
-    html: `<header class="hero" data-backup-layout="${e(variant.id)}"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><span class="hero-badge">${e(variant.label)}</span><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer>`,
+    html: `<div data-backup-layout="${e(variant.id)}"><header class="hero"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><span class="hero-badge">${e(variant.label)}</span><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer></div>`,
     css: buildBackupCss(dark, idx),
     js,
-    summary: `Generated with backup layout #${idx + 1} (${variant.label}).`,
+    summary: `Generated with backup style #${idx + 1} (${variant.label}).`,
   };
 }
 
@@ -723,7 +742,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
           result = await callOpenAI(userPrompt);
         } catch (openaiErr) {
           console.error(
-            "[OpenAI] failed, using rotating backup layout:",
+            "[OpenAI] failed, using rotating backup style:",
             openaiErr?.message || openaiErr,
           );
           result = buildFallback({ intake, config: safeConfig, repositories });
@@ -739,7 +758,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
       result = await callOpenAI(userPrompt);
     } catch (openaiErr) {
       console.error(
-        "[OpenAI] failed, using rotating backup layout:",
+        "[OpenAI] failed, using rotating backup style:",
         openaiErr?.message || openaiErr,
       );
       result = buildFallback({ intake, config: safeConfig, repositories });
@@ -773,3 +792,27 @@ module.exports = {
   buildFallback,
   BACKUP_VARIANTS,
 };
+```[cite: 38]
+
+---
+
+### 2. إضافة بسيطة في آخر `backend/services/portfolioDocument.js`
+عشان الستايلنج الخاص بكل واحد من التلاتة باك أب يظهر بوضوح فوق `PAGE_LAYOUT_CSS` من غير ما يتغطى أو يغير ترتيب السكاشن، أضف السطر ده قبل `module.exports` في `portfolioDocument.js`:
+
+```javascript
+const BACKUP_VARIANT_OVERRIDES_CSS = `
+[data-backup-layout="accent-border"] .hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
+[data-backup-layout="accent-border"] h2{border-bottom:3px solid var(--secondary)}
+[data-backup-layout="accent-border"] .card,[data-backup-layout="accent-border"] article{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
+[data-backup-layout="accent-border"] .chip,[data-backup-layout="accent-border"] .badge{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));border-color:color-mix(in srgb,var(--primary) 42%,var(--border))}
+[data-backup-layout="accent-border"] .btn,[data-backup-layout="accent-border"] button,[data-backup-layout="accent-border"] form,[data-backup-layout="accent-border"] input,[data-backup-layout="accent-border"] textarea{border-radius:6px}
+
+[data-backup-layout="clean-minimal"] .hero-badge{border-radius:999px;background:transparent;color:var(--secondary);border:1px solid color-mix(in srgb,var(--secondary) 45%,transparent)}
+[data-backup-layout="clean-minimal"] h2{border-bottom:1px solid color-mix(in srgb,var(--on-bg) 22%,transparent)}
+[data-backup-layout="clean-minimal"] .card,[data-backup-layout="clean-minimal"] article{border-radius:22px;background:color-mix(in srgb,var(--secondary) 5%,var(--surface));box-shadow:none}
+[data-backup-layout="clean-minimal"] .chip,[data-backup-layout="clean-minimal"] .badge{border-radius:999px;background:color-mix(in srgb,var(--secondary) 14%,var(--surface));border-color:transparent}
+[data-backup-layout="clean-minimal"] .btn,[data-backup-layout="clean-minimal"] button{border-radius:999px}
+[data-backup-layout="clean-minimal"] form,[data-backup-layout="clean-minimal"] input,[data-backup-layout="clean-minimal"] textarea{border-radius:14px}
+
+[data-backup-layout="modern-elevated"] .card,[data-backup-layout="modern-elevated"] article{border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+`;
