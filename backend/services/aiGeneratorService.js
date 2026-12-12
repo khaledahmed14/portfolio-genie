@@ -792,14 +792,7 @@ module.exports = {
   buildFallback,
   BACKUP_VARIANTS,
 };
-```[cite: 38]
 
----
-
-### 2. إضافة بسيطة في آخر `backend/services/portfolioDocument.js`
-عشان الستايلنج الخاص بكل واحد من التلاتة باك أب يظهر بوضوح فوق `PAGE_LAYOUT_CSS` من غير ما يتغطى أو يغير ترتيب السكاشن، أضف السطر ده قبل `module.exports` في `portfolioDocument.js`:
-
-```javascript
 const BACKUP_VARIANT_OVERRIDES_CSS = `
 [data-backup-layout="accent-border"] .hero-badge{border-radius:4px;background:var(--primary);color:var(--on-primary);border:0}
 [data-backup-layout="accent-border"] h2{border-bottom:3px solid var(--secondary)}
