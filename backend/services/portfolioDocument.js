@@ -74,6 +74,7 @@ body{
   max-width:100%;
   font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   line-height:1.65;
+  text-align:start;
   background-color:var(--bg);
   color:var(--on-bg);
   -webkit-font-smoothing:antialiased;
@@ -84,6 +85,7 @@ body > section,
 body > footer{
   width:100%;
   max-width:100%;
+  text-align:start;
 }
 body > header > *,
 body > main > section > *,
@@ -93,12 +95,13 @@ body > footer > *{
   max-width:1120px;
   margin-left:auto;
   margin-right:auto;
-  padding-left:clamp(18px,4vw,40px);
-  padding-right:clamp(18px,4vw,40px);
+  padding-left:clamp(20px,4vw,44px);
+  padding-right:clamp(20px,4vw,44px);
+  text-align:start;
 }
 body > header{
-  padding-top:clamp(44px,6vw,72px);
-  padding-bottom:clamp(36px,5vw,56px);
+  padding-top:clamp(44px,6vw,68px);
+  padding-bottom:clamp(36px,5vw,52px);
   border-bottom:1px solid var(--border);
   background:
     radial-gradient(900px 320px at 15% 0%,color-mix(in srgb,var(--primary) 16%,transparent),transparent 70%),
@@ -106,25 +109,25 @@ body > header{
 }
 body > main > section,
 body > section{
-  padding-top:clamp(36px,5vw,56px);
-  padding-bottom:clamp(36px,5vw,56px);
+  padding-top:clamp(36px,5vw,52px);
+  padding-bottom:clamp(36px,5vw,52px);
   border-bottom:1px solid color-mix(in srgb,var(--on-bg) 8%,transparent);
 }
 body > main > section:last-child,
 body > section:last-of-type{
   border-bottom:0;
 }
-h1,h2,h3,h4,p,ul,ol{margin-top:0}
-h1{font-size:clamp(1.85rem,4vw,2.9rem);line-height:1.18;letter-spacing:-.02em;margin-bottom:10px}
-h2{font-size:clamp(1.3rem,2.4vw,1.65rem);line-height:1.25;letter-spacing:-.015em;margin-bottom:20px;padding-bottom:8px;border-bottom:2px solid var(--primary);display:inline-block}
+h1,h2,h3,h4,p,ul,ol{margin-top:0;text-align:start}
+h1{font-size:clamp(1.85rem,4vw,2.75rem);line-height:1.18;letter-spacing:-.02em;margin-bottom:8px}
+h2{font-size:clamp(1.3rem,2.4vw,1.6rem);line-height:1.25;letter-spacing:-.015em;margin-bottom:20px;padding-bottom:8px;border-bottom:2px solid var(--primary);display:inline-block}
 h3{font-size:1.08rem;line-height:1.35;margin-bottom:8px}
-p{max-width:72ch;color:inherit}
+p{max-width:74ch;color:inherit;margin-left:0;margin-right:0}
 img{max-width:100%;height:auto;display:block}
 img.avatar,.hero .avatar{
-  width:108px;
-  height:108px;
-  max-width:108px;
-  max-height:108px;
+  width:104px;
+  height:104px;
+  max-width:104px;
+  max-height:104px;
   border-radius:999px;
   object-fit:cover;
   border:3px solid var(--primary);
@@ -135,6 +138,7 @@ img.avatar,.hero .avatar{
   grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));
   gap:20px;
   align-items:stretch;
+  justify-items:stretch;
 }
 .card,[class*="card"],article{
   background:var(--surface);
@@ -147,6 +151,7 @@ img.avatar,.hero .avatar{
   justify-content:space-between;
   gap:12px;
   min-width:0;
+  text-align:start;
   box-shadow:0 6px 20px rgba(0,0,0,.06);
 }
 .card p,[class*="card"] p,article p{
@@ -159,6 +164,7 @@ img.avatar,.hero .avatar{
 .chips,.skills-list,[class*="skill"] ul,[class*="chip"] ul{
   display:flex;
   flex-wrap:wrap;
+  justify-content:flex-start;
   gap:10px;
   padding:0;
   margin:0;
@@ -205,6 +211,8 @@ form{
   width:100%;
   max-width:600px;
   margin-top:16px;
+  margin-left:0;
+  margin-right:auto;
   padding:22px;
   border-radius:16px;
   border:1px solid var(--border);
@@ -266,6 +274,43 @@ const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   "Cache-Control": "public, max-age=60",
 });
 
+function normalizeTextForCompare(str) {
+  return String(str || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+// Removes duplicate bio/about paragraphs inside <header> so the bio is not
+// repeated under the hero name when an About section already renders it.
+function deduplicateHeaderBio(html) {
+  let out = String(html || "");
+  const sections = [...out.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi)];
+  const aboutTexts = sections
+    .map((m) => m[1])
+    .filter((inner) => /\babout\b/i.test(inner))
+    .flatMap((inner) => [...inner.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((p) => normalizeTextForCompare(p[1])))
+    .filter((t) => t.length >= 25);
+
+  if (!aboutTexts.length) return out;
+
+  out = out.replace(/(<header\b[^>]*>)([\s\S]*?)(<\/header>)/gi, (full, openTag, headerInner, closeTag) => {
+    const cleanedInner = headerInner.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (pMatch, pBody) => {
+      const normP = normalizeTextForCompare(pBody);
+      const isDuplicateAbout = aboutTexts.some(
+        (aboutText) =>
+          normP.length >= 25 &&
+          (aboutText === normP || aboutText.includes(normP) || normP.includes(aboutText))
+      );
+      return isDuplicateAbout ? "" : pMatch;
+    });
+    return `${openTag}${cleanedInner}${closeTag}`;
+  });
+
+  return out;
+}
+
 // ---- assembly ----
 function extractBody(html) {
   const source = String(html || "");
@@ -276,9 +321,10 @@ function extractBody(html) {
         .replace(/<!doctype[^>]*>/gi, "")
         .replace(/<head[\s\S]*?<\/head>/gi, "")
         .replace(/<\/?(html|body)[^>]*>/gi, "");
-  return inner
+  const sanitized = inner
     .replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "")
     .replace(/<base\b[^>]*>/gi, "");
+  return deduplicateHeaderBio(sanitized);
 }
 
 function buildDocument({ title, html, css, js, primaryColor, secondaryColor, backgroundColor }) {
