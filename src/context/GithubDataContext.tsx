@@ -31,6 +31,8 @@ interface Cached {
   stats: GithubStat[];
 }
 
+type InflightMap = Map<string, Promise<Repository[]>>;
+
 interface GithubDataContextType {
   cached: Cached | null;
   loadingKey: string | null;
@@ -75,7 +77,7 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
 
   const cachedRef = useRef<Cached | null>(cached);
-  const inflightRef = useRef>>(new Map());
+  const inflightRef = useRef<InflightMap>(new Map());
 
   const store = useCallback((next: Cached | null) => {
     cachedRef.current = next;
