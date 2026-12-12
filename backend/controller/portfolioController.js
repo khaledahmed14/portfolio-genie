@@ -10,6 +10,7 @@ const { withConfigDefaults } = require("../services/portfolioDefaults");
 const { toClient } = require("../services/portfolioPresenter");
 
 const MAX_PORTFOLIOS_PER_USER = 10;
+const STALE_GENERATION_MS = 2 * 60 * 1000;
 
 // Always scoped to the logged-in user. Someone else's id looks exactly like a missing one.
 async function findOwned(req) {
@@ -29,6 +30,13 @@ const makeSlug = (name) => {
       .slice(0, 30) || "portfolio";
   return `${base}-${crypto.randomBytes(3).toString("hex")}`;
 };
+
+function isGenerationStale(generation) {
+  if (!generation || generation.status !== "generating") return false;
+  const startedMs = generation.startedAt ? new Date(generation.startedAt).getTime() : 0;
+  if (!Number.isFinite(startedMs) || startedMs <= 0) return true;
+  return Date.now() - startedMs > STALE_GENERATION_MS;
+}
 
 async function runGenerationInBackground({ portfolioId, userId, snapshot, startedAt }) {
   try {
@@ -180,7 +188,11 @@ async function generatePortfolio(req, res, next) {
       return next(new AppError("Add your name and job title in the Intake step before generating", 400));
     }
 
-    if (portfolio.generation && portfolio.generation.status === "generating") {
+    if (
+      portfolio.generation &&
+      portfolio.generation.status === "generating" &&
+      !isGenerationStale(portfolio.generation)
+    ) {
       return sendResponse(res, 202, "Portfolio generation is already in progress", {
         portfolio: toClient(portfolio, { withDocument: true }),
       });
