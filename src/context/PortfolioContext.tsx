@@ -253,7 +253,39 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       }
       writeId(saved.id);
 
-      setPortfolio(await generatePortfolio(saved.id));
+      let latest = await generatePortfolio(saved.id);
+
+      // Poll until background generation finishes or times out (up to ~2 minutes)
+      const maxPolls = 60;
+      const pollIntervalMs = 2000;
+      for (let i = 0; i < maxPolls; i += 1) {
+        const genStatus = latest?.generation?.status;
+        if (genStatus !== "generating") break;
+        await new Promise((resolve) => window.setTimeout(resolve, pollIntervalMs));
+        latest = await getPortfolio(saved.id);
+      }
+
+      setPortfolio(latest);
+
+      if (latest?.generation?.status === "generating") {
+        setGenerateError(
+          "Generation is still running in the background. Wait a moment and try again."
+        );
+        return false;
+      }
+
+      if (latest?.generation?.status === "failed") {
+        setGenerateError(
+          latest.generation.error || "Could not generate your portfolio. Please try again."
+        );
+        return false;
+      }
+
+      if (!latest?.document || !latest?.generated) {
+        setGenerateError("No portfolio output was returned. Please try again.");
+        return false;
+      }
+
       return true;
     } catch (err) {
       setGenerateError(errorMessage(err, "Could not generate your portfolio. Please try again."));
