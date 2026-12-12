@@ -10,6 +10,23 @@ const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
 const SAFE_AVATAR =
   /^(?:https?:\/\/[^\s"'<>]+|data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
 
+const BACKUP_VARIANTS = [
+  { id: "classic-editorial", label: "Classic Editorial" },
+  { id: "spotlight-accent", label: "Spotlight Accent" },
+  { id: "minimal-grid", label: "Minimalist Grid" },
+];
+
+let lastBackupVariantIndex = -1;
+
+function pickNextBackupVariantIndex() {
+  if (lastBackupVariantIndex < 0) {
+    lastBackupVariantIndex = Math.floor(Math.random() * BACKUP_VARIANTS.length);
+  } else {
+    lastBackupVariantIndex = (lastBackupVariantIndex + 1) % BACKUP_VARIANTS.length;
+  }
+  return lastBackupVariantIndex;
+}
+
 let cachedDispatcher = null;
 async function getAiDispatcher() {
   if (cachedDispatcher) return cachedDispatcher;
@@ -160,6 +177,17 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function parseRetryAfterMs(errText) {
+  const match = /try again in\s+([\d.]+)(ms|s|m)/i.exec(String(errText || ""));
+  if (!match) return null;
+  const val = Number(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  const unit = match[2].toLowerCase();
+  if (unit === "ms") return val;
+  if (unit === "m") return val * 60_000;
+  return val * 1000;
+}
+
 async function requestAI(provider, url, options) {
   const dispatcher = await getAiDispatcher();
   const maxAttempts = 2;
@@ -186,8 +214,15 @@ async function requestAI(provider, url, options) {
           response.status === 503 ||
           response.status === 504;
 
-        if (attempt < maxAttempts && isTransientStatus) {
-          await sleep(3000 * attempt);
+        const retryAfterMs = parseRetryAfterMs(errText);
+        const canWait =
+          attempt < maxAttempts &&
+          isTransientStatus &&
+          (retryAfterMs === null || retryAfterMs <= 12_000);
+
+        if (canWait) {
+          const waitMs = retryAfterMs ? Math.min(retryAfterMs + 400, 12_000) : 2500 * attempt;
+          await sleep(waitMs);
           continue;
         }
 
@@ -219,7 +254,7 @@ async function requestAI(provider, url, options) {
       );
 
       if (attempt < maxAttempts) {
-        await sleep(3000 * attempt);
+        await sleep(2500 * attempt);
         continue;
       }
 
@@ -467,26 +502,31 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
   }
 }
 
-/* ---------- Built-in template (used when no AI key is configured or AI fails) ---------- */
+/* ---------- 3 Backup Templates (used when AI fails or hits rate limit) ---------- */
 
-const FALLBACK_CSS = (
-  dark,
-) => `*{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:hidden}
+function buildBackupCss(dark, variantIndex) {
+  const cardBg = dark ? "#131926" : "#ffffff";
+  const cardText = dark ? "#f8fafc" : "#0f172a";
+  const cardBorder = dark ? "rgba(255,255,255,.14)" : "rgba(15,23,42,.12)";
+  const inputBg = dark ? "#0b0f19" : "#f8fafc";
+  const inputBorder = dark ? "rgba(255,255,255,.2)" : "rgba(15,23,42,.18)";
+
+  const baseCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:hidden}
 body{margin:0;overflow-x:hidden;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.65;background:var(--bg);color:var(--on-bg);-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto}
 a{color:inherit;text-decoration:none;transition:color .2s ease,opacity .2s ease}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-.hero{position:relative;padding:64px 0 52px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent);background:radial-gradient(920px 380px at 15% 0%,color-mix(in srgb,var(--primary) 18%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 8%,transparent),color-mix(in srgb,var(--secondary) 8%,transparent))}
+.hero{position:relative;padding:64px 0 52px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent)}
 .hero-inner{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-.avatar{width:104px;height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);box-shadow:0 10px 24px rgba(0,0,0,.18);flex-shrink:0}
+.avatar{width:104px;height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);flex-shrink:0}
 .hero-badge{display:inline-flex;align-items:center;width:fit-content;gap:6px;padding:4px 12px;border-radius:999px;font-size:.78rem;font-weight:600;background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);margin-bottom:10px}
 .hero h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.15;letter-spacing:-.025em;margin:0 0 8px}
-.hero p{font-size:1.05rem;margin:0;opacity:.86;max-width:64ch}
+.hero p{font-size:1.05rem;margin:0;opacity:.88;max-width:64ch}
 section{padding:44px 0;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 8%,transparent)}
 section:last-of-type{border-bottom:0}
 h2{font-size:1.4rem;letter-spacing:-.015em;margin:0 0 22px;padding-bottom:8px;border-bottom:2px solid var(--primary);display:inline-block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.card{display:flex;flex-direction:column;justify-content:space-between;padding:22px;border-radius:16px;border:1px solid ${dark ? "rgba(255,255,255,.14)" : "rgba(15,23,42,.12)"};background:${dark ? "#131926" : "#ffffff"};color:${dark ? "#f8fafc" : "#0f172a"};box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.28)" : "rgba(15,23,42,.06)"};transition:transform .2s ease,border-color .2s ease}
+.card{display:flex;flex-direction:column;justify-content:space-between;padding:22px;border-radius:16px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText};transition:transform .2s ease,border-color .2s ease}
 .card:hover{transform:translateY(-2px);border-color:var(--primary)}
 .card h3{margin:0 0 8px;font-size:1.12rem;font-weight:700;color:inherit}
 .card h3 a{color:var(--primary)}
@@ -505,12 +545,33 @@ h2{font-size:1.4rem;letter-spacing:-.015em;margin:0 0 22px;padding-bottom:8px;bo
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
 .link-pill{display:inline-flex;align-items:center;width:fit-content;padding:9px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--on-bg) 18%,transparent);color:var(--on-bg);text-decoration:none;font-size:.9rem;font-weight:500;transition:border-color .2s ease,background .2s ease}
 .link-pill:hover{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent)}
-form{display:grid;gap:14px;max-width:560px;margin-top:20px;padding:20px;border-radius:16px;border:1px solid ${dark ? "rgba(255,255,255,.14)" : "rgba(15,23,42,.12)"};background:${dark ? "#131926" : "#ffffff"};color:${dark ? "#f8fafc" : "#0f172a"}}
+form{display:grid;gap:14px;max-width:560px;margin-top:20px;padding:20px;border-radius:16px;border:1px solid ${cardBorder};background:${cardBg};color:${cardText}}
 label{display:grid;gap:6px;font-size:.88rem;font-weight:600;color:inherit}
-input,textarea{width:100%;padding:11px 14px;border-radius:10px;border:1px solid ${dark ? "rgba(255,255,255,.2)" : "rgba(15,23,42,.18)"};background:${dark ? "#0b0f19" : "#f8fafc"};color:${dark ? "#f8fafc" : "#0f172a"};font:inherit}
+input,textarea{width:100%;padding:11px 14px;border-radius:10px;border:1px solid ${inputBorder};background:${inputBg};color:${cardText};font:inherit}
 footer{padding:32px 0;text-align:center;font-size:.86rem;opacity:.75}`;
 
-function buildFallback({ intake, config, repositories }) {
+  if (variantIndex === 1) {
+    return `${baseCss}
+.hero{background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 22%,transparent),color-mix(in srgb,var(--secondary) 20%,transparent))}
+.card{border-left:4px solid var(--primary);border-radius:12px}
+.chip{border-radius:8px;background:color-mix(in srgb,var(--primary) 14%,transparent);border-color:color-mix(in srgb,var(--primary) 38%,transparent)}`;
+  }
+
+  if (variantIndex === 2) {
+    return `${baseCss}
+.hero{background:radial-gradient(800px 280px at 85% 0%,color-mix(in srgb,var(--secondary) 16%,transparent),transparent 70%)}
+h2{border-bottom-color:var(--secondary)}
+.card{border-radius:20px;box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.28)" : "rgba(15,23,42,.06)"}}`;
+  }
+
+  return `${baseCss}
+.hero{background:radial-gradient(920px 380px at 15% 0%,color-mix(in srgb,var(--primary) 18%,transparent),transparent 70%),linear-gradient(145deg,color-mix(in srgb,var(--primary) 8%,transparent),color-mix(in srgb,var(--secondary) 8%,transparent))}
+.card{box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.28)" : "rgba(15,23,42,.06)"}}`;
+}
+
+function buildFallback({ intake, config, repositories }, variantIndex = pickNextBackupVariantIndex()) {
+  const idx = ((Number(variantIndex) % BACKUP_VARIANTS.length) + BACKUP_VARIANTS.length) % BACKUP_VARIANTS.length;
+  const variant = BACKUP_VARIANTS[idx];
   const c = withConfigDefaults(config);
   const e = escapeHtml;
   const dark = c.toggles.darkByDefault;
@@ -632,11 +693,10 @@ function buildFallback({ intake, config, repositories }) {
     : "";
 
   return {
-    html: `<header class="hero"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><span class="hero-badge">Portfolio</span><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer>`,
-    css: FALLBACK_CSS(dark),
+    html: `<header class="hero" data-backup-layout="${e(variant.id)}"><div class="wrap"><div class="hero-inner">${avatarMarkup}<div><span class="hero-badge">${e(variant.label)}</span><h1>${e(intake.name)}</h1><p>${e(intake.title)}</p></div></div></div></header>\n<main>${body}</main>\n<footer><div class="wrap">&copy; ${e(intake.name)}</div></footer>`,
+    css: buildBackupCss(dark, idx),
     js,
-    summary:
-      "Generated with the built-in template (no AI key is configured on the server).",
+    summary: `Generated with backup layout #${idx + 1} (${variant.label}).`,
   };
 }
 
@@ -663,7 +723,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
           result = await callOpenAI(userPrompt);
         } catch (openaiErr) {
           console.error(
-            "[OpenAI] failed, using built-in template:",
+            "[OpenAI] failed, using rotating backup layout:",
             openaiErr?.message || openaiErr,
           );
           result = buildFallback({ intake, config: safeConfig, repositories });
@@ -679,7 +739,7 @@ async function generatePortfolioCode({ intake, config, repositories }) {
       result = await callOpenAI(userPrompt);
     } catch (openaiErr) {
       console.error(
-        "[OpenAI] failed, using built-in template:",
+        "[OpenAI] failed, using rotating backup layout:",
         openaiErr?.message || openaiErr,
       );
       result = buildFallback({ intake, config: safeConfig, repositories });
@@ -711,4 +771,5 @@ module.exports = {
   enrichIntakeWithAi,
   buildUserPrompt,
   buildFallback,
+  BACKUP_VARIANTS,
 };
