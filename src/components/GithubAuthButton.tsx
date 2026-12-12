@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faGithub } from "@fortawesome/free-brands-svg-icons";
@@ -44,8 +44,8 @@ export default function GithubAuthButton({
     setOpen(false);
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
-    e.preventDefault();
+  const handleConfirm = async (): Promise<void> => {
+    if (submitting) return;
     setError("");
 
     if (!normalizedUrl) {
@@ -61,13 +61,20 @@ export default function GithubAuthButton({
         email: defaultEmail.trim() || undefined,
       });
       setOpen(false);
-      const target =
-        mode === "signup" ? "/intake" : pathAfterLogin(location.state);
+      const target = mode === "signup" ? "/intake" : pathAfterLogin(location.state);
       navigate(target, { replace: true });
     } catch (err) {
       setError(errorMessage(err, "GitHub authentication failed. Please try again."));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      void handleConfirm();
     }
   };
 
@@ -87,9 +94,13 @@ export default function GithubAuthButton({
           role="dialog"
           aria-modal="true"
           aria-labelledby="github-auth-modal-title"
+          onClick={handleClose}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-2xl border border-amber-500/35 bg-slate-950 p-6 text-left text-slate-100 shadow-2xl">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-amber-500/35 bg-slate-950 p-6 text-left text-slate-100 shadow-2xl"
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2
@@ -112,7 +123,7 @@ export default function GithubAuthButton({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+            <div className="mt-4 flex flex-col gap-4">
               {error && (
                 <div
                   role="alert"
@@ -137,9 +148,9 @@ export default function GithubAuthButton({
                     setGithubInput(e.target.value);
                     if (error) setError("");
                   }}
+                  onKeyDown={handleInputKeyDown}
                   placeholder="https://github.com/username"
                   autoFocus
-                  required
                   className="w-full rounded-xl border border-amber-500/25 bg-black/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-amber-400"
                 />
                 {normalizedUrl && (
@@ -159,14 +170,15 @@ export default function GithubAuthButton({
                   Cancel
                 </button>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={() => void handleConfirm()}
                   disabled={submitting || !normalizedUrl}
                   className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? "Connecting..." : "Continue"}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
