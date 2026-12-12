@@ -51,7 +51,7 @@ function themeCss({ primaryColor, secondaryColor, backgroundColor }) {
   return (
     `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};` +
     `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)}}` +
-    `html,body{background-color:var(--bg);color:var(--on-bg)}`
+    `html,body{min-height:100%;background-color:var(--bg);color:var(--on-bg);overflow-x:hidden}`
   );
 }
 

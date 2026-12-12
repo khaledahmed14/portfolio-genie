@@ -102,6 +102,8 @@ const reset = {
 
 // ---- AI ----
 const ai = {
+  groqApiKey: read("GROQ_API_KEY"),
+  groqModel: read("GROQ_MODEL") || "llama-3.3-70b-versatile",
   geminiApiKey: read("GEMINI_API_KEY"),
   geminiModel: read("GEMINI_MODEL") || "gemini-2.5-flash",
   openaiApiKey: read("OPENAI_API_KEY"),
