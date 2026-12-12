@@ -27,11 +27,6 @@ import { useIntake } from "./IntakeContext";
 import { usePortfolioConfig } from "./PortfolioConfigContext";
 import { registerDraftResetter } from "../utils/sessionCleanup";
 
-/**
-- The user's portfolio as the SERVER knows it, plus the three things you can do with it:
-- generate (saves your intake + customization first), deploy, unpublish.
- */
-
 type DeployState = "idle" | "deploying" | "unpublishing";
 
 interface PortfolioContextType {
@@ -139,7 +134,7 @@ const PortfolioContext = createContext<PortfolioContextType | undefined>(undefin
 
 export function PortfolioProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { intake, replaceIntake } = useIntake();
+  const { intake, replaceIntake, updateField } = useIntake();
   const { config, replaceConfig } = usePortfolioConfig();
   const github = useGithubData();
 
@@ -150,12 +145,11 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [generateError, setGenerateError] = useState<string>("");
   const [deployError, setDeployError] = useState<string>("");
 
-  // Latest values for the one-time load effect below (so it does not re-run on every keystroke).
   const intakeRef = useRef(intake);
-  const hydrate = useRef({ replaceIntake, replaceConfig, seed: github.seed });
+  const hydrate = useRef({ replaceIntake, replaceConfig, updateField, seed: github.seed });
   useEffect(() => {
     intakeRef.current = intake;
-    hydrate.current = { replaceIntake, replaceConfig, seed: github.seed };
+    hydrate.current = { replaceIntake, replaceConfig, updateField, seed: github.seed };
   });
 
   useEffect(
@@ -169,9 +163,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  // After sign-in: load the saved portfolio (so the deployed link and state survive
-  // refreshes and new devices). Local edits are never overwritten: we only fill an empty intake.
   const userId = user?.id ?? null;
+  const userGithubUrl = (user?.githubUrl || "").trim();
+
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
@@ -184,7 +178,6 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           try {
             found = await getPortfolio(storedId);
           } catch (err) {
-            // gone (deleted elsewhere) or not ours: forget it and look at the list instead
             if (!(err instanceof ApiError) || (err.status !== 404 && err.status !== 400)) throw err;
             writeId(null);
           }
@@ -194,7 +187,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           if (list.length > 0) found = await getPortfolio(list[0].id);
         }
       } catch {
-        found = null; // offline or 401 (handled globally): the page still works, generate will report it
+        found = null;
       }
       if (cancelled) return;
 
@@ -202,19 +195,26 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         writeId(found.id);
         setPortfolio(found);
         if (!intakeRef.current.name.trim()) {
-          hydrate.current.replaceIntake(found.intake);
+          hydrate.current.replaceIntake({
+            ...found.intake,
+            profileUrl: found.intake.profileUrl || userGithubUrl,
+          });
           hydrate.current.replaceConfig(found.config);
-          hydrate.current.seed(found.intake.profileUrl ?? "", found.repositories);
+          hydrate.current.seed(found.intake.profileUrl || userGithubUrl, found.repositories);
+        } else if (!intakeRef.current.profileUrl.trim() && userGithubUrl) {
+          hydrate.current.updateField("profileUrl", userGithubUrl);
         }
+      } else if (!intakeRef.current.profileUrl.trim() && userGithubUrl) {
+        hydrate.current.updateField("profileUrl", userGithubUrl);
       }
       setLoadedFor(userId);
     })();
 
     return () => {
       cancelled = true;
-      setLoadedFor(null); // a different (or returning) user must wait for their own load
+      setLoadedFor(null);
     };
-  }, [userId]);
+  }, [userId, userGithubUrl]);
 
   const portfolioId = portfolio?.id;
 
@@ -229,13 +229,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
     setGenerating(true);
     try {
-      // Reuse the repositories already loaded for this GitHub profile (no extra GitHub calls).
       let repositories: PortfolioPayload["repositories"] = [];
       if (intake.profileUrl.trim()) {
         try {
           repositories = (await github.load(intake.profileUrl)).slice(0, MAX_REPOSITORIES);
         } catch {
-          repositories = []; // GitHub unreachable: generate without projects rather than block
+          repositories = [];
         }
       }
 

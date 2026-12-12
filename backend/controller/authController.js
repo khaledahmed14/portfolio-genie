@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
@@ -7,6 +8,7 @@ const sendResponse = require("../utils/sendResponse");
 const sendEmail = require("../services/sendEmail");
 const { resetPasswordTemplate, resetPasswordText } = require("../templates/emailTemplates");
 const { issueCode, verifyCode, redeemCode, discardCode } = require("../services/resetCodeService");
+const { normalizeGithubProfileUrl } = require("../validators/authValidator");
 const User = require("../model/userModel");
 
 // Request bodies are validated by Joi (see validators/authValidator.js and
@@ -38,14 +40,29 @@ const startSession = (res, user, statusCode, message) => {
   return sendResponse(res, statusCode, message, { user });
 };
 
+const extractGithubHandle = (githubUrl) => {
+  try {
+    const parts = new URL(githubUrl).pathname.split("/").filter(Boolean);
+    return parts[0] || "developer";
+  } catch {
+    return "developer";
+  }
+};
+
 exports.register = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, githubUrl } = req.body;
+    const normalizedGithubUrl = githubUrl ? normalizeGithubProfileUrl(githubUrl) : "";
     const passwordHash = await bcrypt.hash(password, config.bcryptRounds);
 
     let user;
     try {
-      user = await User.create({ name, email, passwordHash });
+      user = await User.create({
+        name,
+        email,
+        passwordHash,
+        githubUrl: normalizedGithubUrl || "",
+      });
     } catch (err) {
       // Unique index on email: also covers two simultaneous sign-ups.
       if (err.code === 11000) return next(new AppError("Email is already registered", 409));
@@ -72,6 +89,71 @@ exports.login = async (req, res, next) => {
     await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
 
     return startSession(res, user, 200, "Logged in successfully");
+  } catch (err) {
+    return next(err);
+  }
+};
+
+exports.githubAuth = async (req, res, next) => {
+  try {
+    const normalizedGithubUrl = normalizeGithubProfileUrl(req.body.githubUrl);
+    if (!normalizedGithubUrl) {
+      return next(
+        new AppError("Enter a valid GitHub profile URL or username", 400)
+      );
+    }
+
+    const handle = extractGithubHandle(normalizedGithubUrl);
+    const providedName = String(req.body.name || "").trim();
+    const fallbackName =
+      providedName.length >= 3
+        ? providedName.slice(0, 60)
+        : handle.length >= 3
+          ? handle.slice(0, 60)
+          : `${handle}-dev`.slice(0, 60);
+
+    const syntheticEmail = `${handle.toLowerCase()}@users.noreply.github.com`;
+    const targetEmail = String(req.body.email || "").trim().toLowerCase() || syntheticEmail;
+
+    let user = await User.findOne({
+      $or: [{ githubUrl: normalizedGithubUrl }, { email: targetEmail }],
+    });
+
+    if (!user) {
+      const randomSecret = crypto.randomBytes(32).toString("hex");
+      const passwordHash = await bcrypt.hash(randomSecret, config.bcryptRounds);
+      try {
+        user = await User.create({
+          name: fallbackName,
+          email: targetEmail,
+          passwordHash,
+          githubUrl: normalizedGithubUrl,
+          lastLoginAt: new Date(),
+        });
+      } catch (err) {
+        if (err.code === 11000) {
+          user = await User.findOne({
+            $or: [{ githubUrl: normalizedGithubUrl }, { email: targetEmail }],
+          });
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      const updates = {
+        githubUrl: normalizedGithubUrl,
+        lastLoginAt: new Date(),
+      };
+      if (providedName.length >= 3 && !user.name) {
+        updates.name = providedName.slice(0, 60);
+      }
+      user = await User.findByIdAndUpdate(user._id, updates, {
+        returnDocument: "after",
+        runValidators: true,
+      });
+    }
+
+    return startSession(res, user, 200, "Authenticated with GitHub successfully");
   } catch (err) {
     return next(err);
   }

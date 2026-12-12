@@ -7,6 +7,7 @@ import { faEye, faEyeSlash, faLock } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../context/AuthContext";
 import { errorMessage } from "../services/apiClient";
 import { pathAfterLogin } from "../config/routes";
+import GithubAuthButton from "./GithubAuthButton";
 
 const inputClass =
   "w-full bg-transparent outline-none font-normal text-[15px] text-slate-100 placeholder:text-slate-500 [-webkit-autofill]:[box-shadow:0_0_0_1000px_#020617_inset] [-webkit-autofill]:[-webkit-text-fill-color:#f1f5f9]";
@@ -107,6 +108,15 @@ export default function EmailForm() {
       >
         <span>{loading ? "Signing in..." : "Sign in"}</span>
       </button>
+
+      <div className="relative my-1 flex items-center justify-center">
+        <div className="w-full border-t border-slate-800" />
+        <span className="bg-black px-2.5 text-[11px] uppercase tracking-wider text-slate-400">
+          or
+        </span>
+      </div>
+
+      <GithubAuthButton mode="login" defaultEmail={email} />
     </form>
   );
 }

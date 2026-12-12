@@ -12,18 +12,29 @@ export interface RegisterInput {
   email: string;
   password: string;
   confirmPassword: string;
+  githubUrl?: string;
 }
 
-/** POST /auth/register  { name, email, password, rePassword } -> 201 { user } + session cookie */
+export interface GithubAuthInput {
+  githubUrl: string;
+  name?: string;
+  email?: string;
+}
+
+/** POST /auth/register  { name, email, password, rePassword, githubUrl? } -> 201 { user } + session cookie */
 export async function register(input: RegisterInput): Promise<AuthUser> {
+  const payload: Record<string, string> = {
+    name: input.name.trim(),
+    email: input.email.trim(),
+    password: input.password,
+    rePassword: input.confirmPassword,
+  };
+  if (input.githubUrl?.trim()) {
+    payload.githubUrl = input.githubUrl.trim();
+  }
   const { data } = await api.post<{ user: AuthUser }>(
     "/auth/register",
-    {
-      name: input.name.trim(),
-      email: input.email.trim(),
-      password: input.password,
-      rePassword: input.confirmPassword,
-    },
+    payload,
     EXPECTED_401
   );
   return data.user;
@@ -34,6 +45,22 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   const { data } = await api.post<{ user: AuthUser }>(
     "/auth/login",
     { email: email.trim(), password },
+    EXPECTED_401
+  );
+  return data.user;
+}
+
+/** POST /auth/github  { githubUrl, name?, email? } -> 200 { user } + session cookie */
+export async function githubAuth(input: GithubAuthInput): Promise<AuthUser> {
+  const payload: Record<string, string> = {
+    githubUrl: input.githubUrl.trim(),
+  };
+  if (input.name?.trim()) payload.name = input.name.trim();
+  if (input.email?.trim()) payload.email = input.email.trim();
+
+  const { data } = await api.post<{ user: AuthUser }>(
+    "/auth/github",
+    payload,
     EXPECTED_401
   );
   return data.user;

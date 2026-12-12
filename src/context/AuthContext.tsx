@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 import type { AuthUser } from "../types/portfolio";
 import * as authService from "../services/authService";
-import type { RegisterInput } from "../services/authService";
+import type { GithubAuthInput, RegisterInput } from "../services/authService";
 import { setUnauthorizedHandler } from "../services/apiClient";
 import { adoptUserId, resetAllDrafts } from "../utils/sessionCleanup";
 
@@ -23,6 +23,7 @@ interface AuthContextType {
   /** true when a protected request came back 401 while the user was signed in. */
   sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGithub: (input: GithubAuthInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -79,6 +80,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adopt]
   );
 
+  const loginWithGithub = useCallback(
+    async (input: GithubAuthInput) => adopt(await authService.githubAuth(input)),
+    [adopt]
+  );
+
   const register = useCallback(
     async (input: RegisterInput) => adopt(await authService.register(input)),
     [adopt]
@@ -96,8 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [drop]);
 
   const value = useMemo<AuthContextType>(
-    () => ({ user, status, sessionExpired, login, register, logout }),
-    [user, status, sessionExpired, login, register, logout]
+    () => ({ user, status, sessionExpired, login, loginWithGithub, register, logout }),
+    [user, status, sessionExpired, login, loginWithGithub, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

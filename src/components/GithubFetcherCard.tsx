@@ -1,14 +1,16 @@
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useIntake } from "../context/IntakeContext";
+import { useAuth } from "../context/AuthContext";
 import { isValidGithubUrl } from "../utils/validators";
 import { useGithubData, useGithubFor } from "../context/GithubDataContext";
 
 export default function GithubFetcherCard() {
+  const { user } = useAuth();
   const { intake, updateField } = useIntake();
-  const profileUrl = intake.profileUrl;
+  const profileUrl = intake.profileUrl || user?.githubUrl || "";
   const { load } = useGithubData();
-  const gh = useGithubFor(profileUrl); // shared with the preview and the generate step
+  const gh = useGithubFor(profileUrl);
   const githubData = gh.loaded ? gh : null;
   const loading = gh.loading;
   const [error, setError] = useState<string>("");
@@ -16,6 +18,7 @@ export default function GithubFetcherCard() {
   const trimmedUrl = profileUrl.trim();
   const isValidUrl = isValidGithubUrl(trimmedUrl);
   const showError = trimmedUrl !== "" && !isValidUrl;
+  const dynamicPlaceholder = user?.githubUrl?.trim() || "https://github.com/alex-dev";
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
@@ -37,8 +40,10 @@ export default function GithubFetcherCard() {
     updateField("profileUrl", event.target.value);
     setError("");
   }
+
   const repositories = githubData?.repositories ?? [];
   const stats = githubData?.stats ?? [];
+
   return (
     <section className="w-full rounded-2xl border border-venom-border bg-venom-card backdrop-blur-md p-5 text-venom-text shadow-xl sm:p-7 transition-colors duration-300">
       <header className="mb-6 text-left">
@@ -64,7 +69,7 @@ export default function GithubFetcherCard() {
             type="url"
             value={profileUrl}
             onChange={handleUrlChange}
-            placeholder="https://github.com/alex-dev"
+            placeholder={dynamicPlaceholder}
             aria-invalid={showError}
             aria-describedby={showError ? "github-url-error" : undefined}
             className="w-full min-w-0 rounded-xl border border-venom-border bg-venom-input px-4 py-3 text-sm text-venom-text outline-none transition placeholder:text-venom-muted focus:border-venom-gold focus:ring-2 focus:ring-venom-gold/20"

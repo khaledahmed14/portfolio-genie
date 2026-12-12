@@ -1,5 +1,32 @@
 const Joi = require("joi");
 
+const GITHUB_URL_REGEX =
+  /^https?:\/\/(www\.)?github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/?$/i;
+
+const GITHUB_USERNAME_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+const normalizeGithubProfileUrl = (raw) => {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+
+  if (GITHUB_USERNAME_REGEX.test(trimmed)) {
+    return `https://github.com/${trimmed}`;
+  }
+
+  try {
+    const parsed = new URL(
+      /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    );
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "github.com" && host !== "www.github.com") return null;
+    const username = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    if (!GITHUB_USERNAME_REGEX.test(username)) return null;
+    return `https://github.com/${username}`;
+  } catch {
+    return null;
+  }
+};
+
 const email = () =>
   Joi.string().trim().lowercase().email().max(254).required().messages({
     "string.email": "Please enter a valid email address",
@@ -46,6 +73,15 @@ const registerSchema = Joi.object({
     "string.empty": "Please confirm your password",
     "string.base": "Please confirm your password",
   }),
+  githubUrl: Joi.string()
+    .trim()
+    .allow("")
+    .max(200)
+    .pattern(GITHUB_URL_REGEX)
+    .messages({
+      "string.pattern.base": "githubUrl must be a valid https://github.com/<username> URL",
+      "string.base": "githubUrl must be a string",
+    }),
 });
 
 const loginSchema = Joi.object({
@@ -55,6 +91,37 @@ const loginSchema = Joi.object({
     "string.empty": "Password is required",
     "string.base": "Password is required",
     "string.max": "Password is too long",
+  }),
+});
+
+const githubAuthSchema = Joi.object({
+  githubUrl: Joi.string()
+    .trim()
+    .max(200)
+    .required()
+    .custom((value, helpers) => {
+      const normalized = normalizeGithubProfileUrl(value);
+      if (!normalized) {
+        return helpers.error("any.invalid");
+      }
+      return normalized;
+    })
+    .messages({
+      "any.required": "GitHub profile URL or username is required",
+      "string.empty": "GitHub profile URL or username is required",
+      "string.max": "GitHub URL must not exceed 200 characters",
+      "any.invalid": "Enter a valid GitHub profile URL or username (e.g. https://github.com/username)",
+    }),
+  name: Joi.string().trim().min(3).max(60).messages({
+    "string.min": "Name must be at least 3 characters long",
+    "string.max": "Name must not exceed 60 characters",
+    "string.empty": "Name must be at least 3 characters long",
+    "string.base": "Name must be a string",
+  }),
+  email: Joi.string().trim().lowercase().email().max(254).messages({
+    "string.email": "Please enter a valid email address",
+    "string.max": "Email is too long",
+    "string.base": "Please enter a valid email address",
   }),
 });
 
@@ -86,7 +153,9 @@ const resetPasswordSchema = Joi.object({
 module.exports = {
   registerSchema,
   loginSchema,
+  githubAuthSchema,
   forgotPasswordSchema,
   verifyPasscodeSchema,
   resetPasswordSchema,
+  normalizeGithubProfileUrl,
 };

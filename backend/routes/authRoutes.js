@@ -10,6 +10,7 @@ const {
 const {
   registerSchema,
   loginSchema,
+  githubAuthSchema,
   forgotPasswordSchema,
   verifyPasscodeSchema,
   resetPasswordSchema,
@@ -19,6 +20,7 @@ const router = express.Router();
 
 router.post("/register", registerLimiter, validate(registerSchema), authController.register);
 router.post("/login", loginLimiter, validate(loginSchema), authController.login);
+router.post("/github", loginLimiter, validate(githubAuthSchema), authController.githubAuth);
 router.post("/logout", authController.logout);
 router.post(
   "/forgot-password",
