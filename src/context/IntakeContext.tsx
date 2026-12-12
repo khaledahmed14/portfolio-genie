@@ -23,7 +23,7 @@ export const DEFAULT_INTAKE: IntakeData = {
   name: "",
   title: "",
   bio: "",
-  skills: ["React", "TypeScript", "Node.js", "Docker", "Tailwind CSS", "MongoDB"],
+  skills: [],
   experiences: [],
   email: "",
   linkedin: "",
@@ -32,6 +32,7 @@ export const DEFAULT_INTAKE: IntakeData = {
 };
 
 const STORAGE_KEY = "portfolio-intake-v1";
+const MAX_BIO_LENGTH = 450;
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -84,9 +85,12 @@ function normalizeIntake(saved: unknown): IntakeData {
     avatarUrl: asString(s.avatarUrl),
     name: asString(s.name),
     title: asString(s.title),
-    bio: asString(s.bio).slice(0, 400),
+    bio: asString(s.bio).slice(0, MAX_BIO_LENGTH),
     skills: Array.isArray(s.skills)
-      ? s.skills.filter((x): x is string => typeof x === "string")
+      ? s.skills
+          .filter((x): x is string => typeof x === "string")
+          .map((x) => x.trim())
+          .filter(Boolean)
       : DEFAULT_INTAKE.skills,
     experiences: normalizeExperiences(s.experiences),
     email: asString(s.email),

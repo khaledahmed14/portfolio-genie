@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEnvelope } from "@fortawesome/free-regular-svg-icons";
@@ -9,15 +9,7 @@ import { useGithubData, useGithubFor } from "../context/GithubDataContext";
 import { enrichIntake } from "../services/portfolioService";
 import type { ExperienceItem, IntakeTextField } from "../types/portfolio";
 
-const SUGGESTED_SKILLS: string[] = [
-  "GraphQL",
-  "Next.js",
-  "PostgreSQL",
-  "Redis",
-  "AWS",
-  "Kubernetes",
-  "Python",
-];
+const MAX_BIO_LENGTH = 450;
 
 const TEXT_FIELDS: ReadonlySet<string> = new Set<IntakeTextField>([
   "profileUrl",
@@ -50,6 +42,34 @@ export default function AdditionalInfoCard() {
   const [enriching, setEnriching] = useState<boolean>(false);
   const [enrichNotice, setEnrichNotice] = useState<string>("");
 
+  const repoLanguages = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const repo of gh.repositories) {
+      const lang = (repo.language || "").trim();
+      if (!lang || lang.toLowerCase() === "unknown") continue;
+      const key = lang.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(lang);
+    }
+    return list;
+  }, [gh.repositories]);
+
+  const effectiveSkillsForAi = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const item of [...repoLanguages, ...skills]) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(trimmed);
+    }
+    return merged;
+  }, [repoLanguages, skills]);
+
   const handleField = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ): void => {
@@ -65,16 +85,20 @@ export default function AdditionalInfoCard() {
       const result = await enrichIntake({
         name: intake.name,
         title: intake.title,
-        skills,
+        skills: effectiveSkillsForAi,
         repositories: gh.repositories,
       });
       if (result.bio) {
-        updateField("bio", result.bio.slice(0, 400));
+        updateField("bio", result.bio.slice(0, MAX_BIO_LENGTH));
       }
-      if (Array.isArray(result.repositories) && result.repositories.length > 0 && intake.profileUrl.trim()) {
+      if (
+        Array.isArray(result.repositories) &&
+        result.repositories.length > 0 &&
+        intake.profileUrl.trim()
+      ) {
         updateRepositories(intake.profileUrl, result.repositories);
       }
-      setEnrichNotice("Generated editable Bio and project descriptions.");
+      setEnrichNotice("Generated detailed Bio from your repositories and project descriptions.");
     } catch {
       setEnrichNotice("Could not generate right now. You can type or edit your bio manually.");
     } finally {
@@ -160,6 +184,10 @@ export default function AdditionalInfoCard() {
     setExperiences((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const dynamicSuggestions = repoLanguages.filter(
+    (skill) => !skills.some((existing) => existing.toLowerCase() === skill.toLowerCase())
+  );
+
   return (
     <div className="w-full max-w-[1130px] mx-auto bg-venom-card border border-venom-border backdrop-blur-md p-4 sm:p-6 rounded-2xl flex flex-col gap-5 text-venom-text transition-colors duration-300 shadow-xl">
       <div className="flex items-center gap-3">
@@ -226,7 +254,7 @@ export default function AdditionalInfoCard() {
               {enriching ? "Generating..." : "AI Bio & Project Descriptions"}
             </button>
             <span className="text-venom-muted font-medium text-[13px]">
-              {bio.length} / 400
+              {bio.length} / {MAX_BIO_LENGTH}
             </span>
           </div>
         </div>
@@ -235,9 +263,9 @@ export default function AdditionalInfoCard() {
           id="bio-input"
           value={bio}
           onChange={handleField}
-          maxLength={400}
-          placeholder="Write or generate a brief bio about yourself, your skills, and your projects. You can edit it freely anytime."
-          className="w-full min-h-[130px] resize-y bg-venom-input border border-venom-border rounded-2xl outline-none px-4 py-3 text-[15px] text-venom-text placeholder:text-venom-muted transition-all duration-300 focus:border-venom-gold focus:shadow-[0_0_15px_var(--gold-glow)] hover:shadow-[0_0_15px_var(--gold-glow)]"
+          maxLength={MAX_BIO_LENGTH}
+          placeholder="Write or generate a clear bio based on your GitHub projects and languages. You can edit it freely anytime."
+          className="w-full min-h-[140px] resize-y bg-venom-input border border-venom-border rounded-2xl outline-none px-4 py-3 text-[15px] text-venom-text placeholder:text-venom-muted transition-all duration-300 focus:border-venom-gold focus:shadow-[0_0_15px_var(--gold-glow)] hover:shadow-[0_0_15px_var(--gold-glow)]"
         ></textarea>
         {enrichNotice && (
           <p className="text-xs text-venom-gold">{enrichNotice}</p>
@@ -402,7 +430,7 @@ export default function AdditionalInfoCard() {
 
       <div className="flex flex-col gap-3 font-['JetBrains_Mono']">
         <h3 className="text-[13px] font-semibold text-venom-text font-['Plus_Jakarta_Sans']">
-          Skills & tools (press Enter or comma to add)
+          Skills & tools (populated from your GitHub repositories; press Enter or comma to add)
         </h3>
 
         <form
@@ -430,30 +458,31 @@ export default function AdditionalInfoCard() {
             value={newSkill}
             onChange={handleSkillChange}
             onKeyDown={handleSkillKeyDown}
-            placeholder="Add a skill..."
+            placeholder={
+              repoLanguages.length > 0
+                ? "Add another skill or pick a repository language..."
+                : "Fetch GitHub or type a skill..."
+            }
             className="min-w-[110px] flex-1 bg-transparent px-1 py-1 text-xs text-venom-text outline-none placeholder:text-venom-muted"
           />
         </form>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-venom-muted">Suggestions:</span>
+        {dynamicSuggestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-venom-muted">From your repos:</span>
 
-          {SUGGESTED_SKILLS.filter(
-            (skill) =>
-              !skills.some(
-                (existing) => existing.toLowerCase() === skill.toLowerCase()
-              )
-          ).map((skill) => (
-            <button
-              key={skill}
-              type="button"
-              onClick={() => addSkill(skill)}
-              className="rounded-full border border-dashed border-venom-border px-3 py-1.5 text-xs text-venom-secondary hover:border-venom-gold hover:text-venom-gold transition-colors"
-            >
-              + {skill}
-            </button>
-          ))}
-        </div>
+            {dynamicSuggestions.map((skill) => (
+              <button
+                key={skill}
+                type="button"
+                onClick={() => addSkill(skill)}
+                className="rounded-full border border-dashed border-venom-border px-3 py-1.5 text-xs text-venom-secondary hover:border-venom-gold hover:text-venom-gold transition-colors"
+              >
+                + {skill}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 font-['Plus_Jakarta_Sans']">

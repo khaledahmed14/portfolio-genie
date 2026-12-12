@@ -6,16 +6,34 @@ import Infocard from "../components/AdditionalInfoCard";
 import GithubFetcherCard from "../components/GithubFetcherCard";
 import { useIntake } from "../context/IntakeContext";
 import { useGithubFor } from "../context/GithubDataContext";
+import type { Repository } from "../types/portfolio";
 
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_IMAGE_BYTES = 500 * 1024;
 
+function extractRepoLanguages(repositories: Repository[]): string[] {
+  const seen = new Set<string>();
+  const languages: string[] = [];
+
+  for (const repo of repositories) {
+    const lang = (repo.language || "").trim();
+    if (!lang || lang.toLowerCase() === "unknown") continue;
+    const key = lang.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    languages.push(lang);
+  }
+
+  return languages;
+}
+
 export default function IntakePage() {
   const navigate = useNavigate();
-  const { intake, updateField } = useIntake();
+  const { intake, updateField, setSkills } = useIntake();
   const gh = useGithubFor(intake.profileUrl);
   const [photoError, setPhotoError] = useState<string>("");
   const lastAppliedGithubKeyRef = useRef<string>("");
+  const lastAppliedSkillsKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!gh.loaded || !intake.profileUrl.trim()) return;
@@ -30,6 +48,22 @@ export default function IntakePage() {
       updateField("avatarUrl", gh.avatarUrl.trim());
     }
   }, [gh.loaded, gh.name, gh.avatarUrl, intake.profileUrl, updateField]);
+
+  useEffect(() => {
+    if (!gh.loaded || !intake.profileUrl.trim()) return;
+    const repoLanguages = extractRepoLanguages(gh.repositories);
+    if (repoLanguages.length === 0) return;
+
+    const skillsSyncKey = `${intake.profileUrl.trim().toLowerCase()}|${repoLanguages.join(",")}`;
+    if (lastAppliedSkillsKeyRef.current === skillsSyncKey) return;
+    lastAppliedSkillsKeyRef.current = skillsSyncKey;
+
+    setSkills((prev) => {
+      const existing = new Set(prev.map((s) => s.toLowerCase()));
+      const additions = repoLanguages.filter((lang) => !existing.has(lang.toLowerCase()));
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+  }, [gh.loaded, gh.repositories, intake.profileUrl, setSkills]);
 
   const activePhoto = intake.avatarUrl || (gh.loaded ? gh.avatarUrl : "");
 
