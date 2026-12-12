@@ -1,15 +1,3 @@
-/**
- * Turns the generated {html, css, js} into ONE self-contained HTML document, and
- * defines how that document is allowed to behave.
- *
- * Generated code is untrusted (it comes from an AI model fed with user text), so:
- *  - the public route serves it with a CSP that includes `sandbox` (no access to
- *    this site's cookies/storage/API) and `connect-src 'none'` (no network calls);
- *  - the same CSP is embedded as a <meta> tag, so the in-app preview iframe and a
- *    downloaded index.html carry the same restrictions;
- *  - the user's chosen colors are injected AFTER the generated CSS, so the model
- *    can never override them.
- */
 const { DEFAULT_COLORS } = require("./portfolioDefaults");
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -22,7 +10,6 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-// ---- colors ----
 const channel = (v) => {
   const s = v / 255;
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -33,7 +20,6 @@ const luminance = (hex) => {
 };
 const contrast = (l1, l2) => (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 
-// Text color (black or white) that is most readable on top of `hex`.
 const onColor = (hex) => {
   const l = luminance(hex);
   return contrast(l, 1) >= contrast(l, 0) ? "#ffffff" : "#0b0b0b";
@@ -55,7 +41,6 @@ function themeCss({ primaryColor, secondaryColor, backgroundColor }) {
   );
 }
 
-// ---- security policy ----
 const DOCUMENT_CSP = [
   "default-src 'none'",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
@@ -68,7 +53,6 @@ const DOCUMENT_CSP = [
   "frame-src 'none'",
 ].join("; ");
 
-// Headers for the public /p/<slug> route. `sandbox` gives the page a unique origin.
 const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": `${DOCUMENT_CSP}; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox`,
@@ -77,8 +61,6 @@ const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   "Cache-Control": "public, max-age=60",
 });
 
-// ---- assembly ----
-// The model is asked for body markup only, but be tolerant if it returns a full page.
 function extractBody(html) {
   const source = String(html || "");
   const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(source);
@@ -89,7 +71,7 @@ function extractBody(html) {
         .replace(/<head[\s\S]*?<\/head>/gi, "")
         .replace(/<\/?(html|body)[^>]*>/gi, "");
   return inner
-    .replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "") // no redirects
+    .replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "")
     .replace(/<base\b[^>]*>/gi, "");
 }
 
