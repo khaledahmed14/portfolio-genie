@@ -14,6 +14,7 @@ import {
   githubKey,
   MAX_REPOSITORIES,
 } from "../services/githubService";
+import type { GithubProfileData } from "../services/githubService";
 import { registerDraftResetter } from "../utils/sessionCleanup";
 
 /**
@@ -25,6 +26,8 @@ import { registerDraftResetter } from "../utils/sessionCleanup";
 
 interface Cached {
   key: string;
+  name: string;
+  avatarUrl: string;
   repositories: Repository[];
   stats: GithubStat[];
 }
@@ -34,7 +37,10 @@ interface GithubDataContextType {
   loadingKey: string | null;
   error: { key: string; message: string } | null;
   /** Fetch (or reuse) the profile. Concurrent calls for the same profile share one request. */
-  load: (profileUrl: string, options?: { force?: boolean }) => Promise<Repository[]>;
+  load: (
+    profileUrl: string,
+    options?: { force?: boolean }
+  ) => Promise<GithubProfileData>;
   /** Seed from a saved portfolio, without calling GitHub. */
   seed: (profileUrl: string, repositories: Repository[]) => void;
 }
@@ -51,7 +57,13 @@ function loadStored(): Cached | null {
       Array.isArray(v.repositories) &&
       Array.isArray(v.stats)
     ) {
-      return v as Cached;
+      return {
+        key: v.key,
+        name: typeof v.name === "string" ? v.name : "",
+        avatarUrl: typeof v.avatarUrl === "string" ? v.avatarUrl : "",
+        repositories: v.repositories,
+        stats: v.stats,
+      };
     }
   } catch {
     /* ignore corrupt storage */
@@ -67,7 +79,7 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
 
   const cachedRef = useRef<Cached | null>(cached);
-  const inflight = useRef<Map<string, Promise<Repository[]>>>(new Map());
+  const inflight = useRef>>(new Map());
 
   const store = useCallback((next: Cached | null) => {
     cachedRef.current = next;
@@ -100,7 +112,12 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
         );
       }
       if (!options?.force && cachedRef.current?.key === key) {
-        return Promise.resolve(cachedRef.current.repositories);
+        return Promise.resolve({
+          name: cachedRef.current.name,
+          avatarUrl: cachedRef.current.avatarUrl,
+          repositories: cachedRef.current.repositories,
+          stats: cachedRef.current.stats,
+        });
       }
 
       const running = inflight.current.get(key);
@@ -112,7 +129,7 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
         try {
           const data = await fetchGithubProfile(profileUrl);
           store({ key, ...data });
-          return data.repositories;
+          return data;
         } catch (err) {
           const message =
             err instanceof Error ? err.message : "Could not load GitHub projects.";
@@ -134,7 +151,13 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
     (profileUrl, repositories) => {
       const key = githubKey(profileUrl);
       if (!key || cachedRef.current?.key === key) return;
-      store({ key, repositories: repositories.slice(0, MAX_REPOSITORIES), stats: [] });
+      store({
+        key,
+        name: "",
+        avatarUrl: "",
+        repositories: repositories.slice(0, MAX_REPOSITORIES),
+        stats: [],
+      });
     },
     [store]
   );
@@ -162,6 +185,8 @@ export function useGithubFor(profileUrl: string) {
   const matches = key !== null && cached?.key === key;
   return {
     loaded: matches,
+    name: matches ? cached.name : "",
+    avatarUrl: matches ? cached.avatarUrl : "",
     repositories: matches ? cached.repositories : [],
     stats: matches ? cached.stats : [],
     loading: key !== null && loadingKey === key,

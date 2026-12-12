@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar2 from "../components/NavIntakePage";
 import Infocard from "../components/AdditionalInfoCard";
 import GithubFetcherCard from "../components/GithubFetcherCard";
 import { useIntake } from "../context/IntakeContext";
+import { useGithubFor } from "../context/GithubDataContext";
 
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_IMAGE_BYTES = 500 * 1024;
@@ -12,7 +13,25 @@ const MAX_IMAGE_BYTES = 500 * 1024;
 export default function IntakePage() {
   const navigate = useNavigate();
   const { intake, updateField } = useIntake();
+  const gh = useGithubFor(intake.profileUrl);
   const [photoError, setPhotoError] = useState<string>("");
+  const lastAppliedGithubKeyRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!gh.loaded || !intake.profileUrl.trim()) return;
+    const syncKey = `${intake.profileUrl.trim().toLowerCase()}|${gh.name}|${gh.avatarUrl}`;
+    if (lastAppliedGithubKeyRef.current === syncKey) return;
+    lastAppliedGithubKeyRef.current = syncKey;
+
+    if (gh.name.trim()) {
+      updateField("name", gh.name.trim());
+    }
+    if (gh.avatarUrl.trim()) {
+      updateField("avatarUrl", gh.avatarUrl.trim());
+    }
+  }, [gh.loaded, gh.name, gh.avatarUrl, intake.profileUrl, updateField]);
+
+  const activePhoto = intake.avatarUrl || (gh.loaded ? gh.avatarUrl : "");
 
   const handleAvatarUpload = (e: ChangeEvent<HTMLInputElement>): void => {
     const file = e.target.files?.[0];
@@ -34,6 +53,7 @@ export default function IntakePage() {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
+        lastAppliedGithubKeyRef.current = "custom-upload";
         updateField("avatarUrl", reader.result);
       }
     };
@@ -68,9 +88,9 @@ export default function IntakePage() {
           </label>
 
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-venom-border bg-venom-input px-4 py-3">
-            {intake.avatarUrl ? (
+            {activePhoto ? (
               <img
-                src={intake.avatarUrl}
+                src={activePhoto}
                 alt="Selected profile preview"
                 className="h-12 w-12 shrink-0 rounded-full border border-venom-border object-cover"
               />
@@ -88,11 +108,12 @@ export default function IntakePage() {
               className="min-w-0 flex-1 text-xs text-venom-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-venom-gold file:px-3 py-1.5 file:text-xs file:font-semibold file:text-slate-950 hover:file:bg-venom-gold-hover cursor-pointer"
             />
 
-            {intake.avatarUrl && (
+            {activePhoto && (
               <button
                 type="button"
                 onClick={() => {
                   setPhotoError("");
+                  lastAppliedGithubKeyRef.current = "cleared";
                   updateField("avatarUrl", "");
                 }}
                 className="rounded-lg border border-venom-border px-3 py-1.5 text-xs font-medium text-venom-secondary transition hover:border-red-500/40 hover:text-red-400 cursor-pointer"

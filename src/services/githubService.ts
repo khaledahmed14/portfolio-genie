@@ -1,11 +1,16 @@
 import type { GithubStat, Repository } from "../types/portfolio";
 
 export interface GithubProfileData {
+  name: string;
+  avatarUrl: string;
   repositories: Repository[];
   stats: GithubStat[];
 }
 
 interface GithubUserResponse {
+  login: string;
+  name: string | null;
+  avatar_url: string | null;
   public_repos: number;
   followers: number;
 }
@@ -109,5 +114,16 @@ export async function fetchGithubProfile(
     },
   ];
 
-  return { repositories, stats };
+  const resolvedName = (user.name || user.login || username).trim();
+  const resolvedAvatarUrl =
+    typeof user.avatar_url === "string" && /^https?:\/\//i.test(user.avatar_url.trim())
+      ? user.avatar_url.trim()
+      : "";
+
+  return {
+    name: resolvedName,
+    avatarUrl: resolvedAvatarUrl,
+    repositories,
+    stats,
+  };
 }
