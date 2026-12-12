@@ -14,7 +14,6 @@ import {
   githubKey,
   MAX_REPOSITORIES,
 } from "../services/githubService";
-import type { GithubProfileData } from "../services/githubService";
 import { registerDraftResetter } from "../utils/sessionCleanup";
 
 /**
@@ -37,10 +36,7 @@ interface GithubDataContextType {
   loadingKey: string | null;
   error: { key: string; message: string } | null;
   /** Fetch (or reuse) the profile. Concurrent calls for the same profile share one request. */
-  load: (
-    profileUrl: string,
-    options?: { force?: boolean }
-  ) => Promise<GithubProfileData>;
+  load: (profileUrl: string, options?: { force?: boolean }) => Promise<Repository[]>;
   /** Seed from a saved portfolio, without calling GitHub. */
   seed: (profileUrl: string, repositories: Repository[]) => void;
 }
@@ -79,7 +75,7 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
 
   const cachedRef = useRef<Cached | null>(cached);
-  const inflight = useRef>>(new Map());
+  const inflightRef = useRef>>(new Map());
 
   const store = useCallback((next: Cached | null) => {
     cachedRef.current = next;
@@ -95,7 +91,7 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       registerDraftResetter(() => {
-        inflight.current.clear();
+        inflightRef.current.clear();
         store(null);
         setError(null);
         setLoadingKey(null);
@@ -112,36 +108,31 @@ export function GithubDataProvider({ children }: { children: ReactNode }) {
         );
       }
       if (!options?.force && cachedRef.current?.key === key) {
-        return Promise.resolve({
-          name: cachedRef.current.name,
-          avatarUrl: cachedRef.current.avatarUrl,
-          repositories: cachedRef.current.repositories,
-          stats: cachedRef.current.stats,
-        });
+        return Promise.resolve(cachedRef.current.repositories);
       }
 
-      const running = inflight.current.get(key);
+      const running = inflightRef.current.get(key);
       if (running) return running;
 
-      const request = (async () => {
+      const request: Promise<Repository[]> = (async () => {
         setLoadingKey(key);
         setError(null);
         try {
           const data = await fetchGithubProfile(profileUrl);
           store({ key, ...data });
-          return data;
+          return data.repositories;
         } catch (err) {
           const message =
             err instanceof Error ? err.message : "Could not load GitHub projects.";
           setError({ key, message });
           throw err;
         } finally {
-          inflight.current.delete(key);
+          inflightRef.current.delete(key);
           setLoadingKey((k) => (k === key ? null : k));
         }
       })();
 
-      inflight.current.set(key, request);
+      inflightRef.current.set(key, request);
       return request;
     },
     [store]
