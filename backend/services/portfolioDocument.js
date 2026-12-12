@@ -1,3 +1,8 @@
+/**
+ * Turns the generated {html, css, js} into ONE self-contained HTML document, and
+ * enforces a consistent, responsive page layout shell so generated output always
+ * sits inside clean margins, spacing, grids, and readable contrast.
+ */
 const { DEFAULT_COLORS } = require("./portfolioDefaults");
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -10,6 +15,7 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+// ---- colors ----
 const channel = (v) => {
   const s = v / 255;
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -20,6 +26,7 @@ const luminance = (hex) => {
 };
 const contrast = (l1, l2) => (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 
+// Text color (black or white) that is most readable on top of `hex`.
 const onColor = (hex) => {
   const l = luminance(hex);
   return contrast(l, 1) >= contrast(l, 0) ? "#ffffff" : "#0b0b0b";
@@ -34,13 +41,210 @@ function themeCss({ primaryColor, secondaryColor, backgroundColor }) {
     backgroundColor,
     (DEFAULT_COLORS.backgroundColor || "#0b0f19").toLowerCase()
   );
-  return (
-    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};` +
-    `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)}}` +
-    `html,body{min-height:100%;background-color:var(--bg);color:var(--on-bg);overflow-x:hidden}`
-  );
+  const darkBg = luminance(bg) < 0.25;
+  const surface = darkBg
+    ? "color-mix(in srgb, var(--on-bg) 5%, var(--bg))"
+    : "#ffffff";
+  const surfaceAlt = darkBg
+    ? "color-mix(in srgb, var(--on-bg) 8%, var(--bg))"
+    : "#f8fafc";
+  const borderCol = darkBg
+    ? "color-mix(in srgb, var(--on-bg) 14%, transparent)"
+    : "rgba(15, 23, 42, 0.12)";
+  const mutedText = darkBg
+    ? "color-mix(in srgb, var(--on-bg) 76%, transparent)"
+    : "#475569";
+
+  return [
+    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};`,
+    `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)};`,
+    `--surface:${surface};--surface-alt:${surfaceAlt};--border:${borderCol};--muted:${mutedText}}`,
+  ].join("");
 }
 
+// Fixed page layout shell applied after generated CSS so spacing, margins,
+// responsive grids, chips, and forms remain structured and readable.
+const PAGE_LAYOUT_CSS = `
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;overflow-x:hidden;max-width:100%}
+body{
+  margin:0;
+  padding:0;
+  overflow-x:hidden;
+  max-width:100%;
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  line-height:1.65;
+  background-color:var(--bg);
+  color:var(--on-bg);
+  -webkit-font-smoothing:antialiased;
+}
+body > header,
+body > main,
+body > section,
+body > footer{
+  width:100%;
+  max-width:100%;
+}
+body > header > *,
+body > main > section > *,
+body > section > *,
+body > footer > *{
+  width:100%;
+  max-width:1120px;
+  margin-left:auto;
+  margin-right:auto;
+  padding-left:clamp(18px,4vw,40px);
+  padding-right:clamp(18px,4vw,40px);
+}
+body > header{
+  padding-top:clamp(44px,6vw,72px);
+  padding-bottom:clamp(36px,5vw,56px);
+  border-bottom:1px solid var(--border);
+  background:
+    radial-gradient(900px 320px at 15% 0%,color-mix(in srgb,var(--primary) 16%,transparent),transparent 70%),
+    linear-gradient(160deg,color-mix(in srgb,var(--primary) 7%,transparent),color-mix(in srgb,var(--secondary) 6%,transparent));
+}
+body > main > section,
+body > section{
+  padding-top:clamp(36px,5vw,56px);
+  padding-bottom:clamp(36px,5vw,56px);
+  border-bottom:1px solid color-mix(in srgb,var(--on-bg) 8%,transparent);
+}
+body > main > section:last-child,
+body > section:last-of-type{
+  border-bottom:0;
+}
+h1,h2,h3,h4,p,ul,ol{margin-top:0}
+h1{font-size:clamp(1.85rem,4vw,2.9rem);line-height:1.18;letter-spacing:-.02em;margin-bottom:10px}
+h2{font-size:clamp(1.3rem,2.4vw,1.65rem);line-height:1.25;letter-spacing:-.015em;margin-bottom:20px;padding-bottom:8px;border-bottom:2px solid var(--primary);display:inline-block}
+h3{font-size:1.08rem;line-height:1.35;margin-bottom:8px}
+p{max-width:72ch;color:inherit}
+img{max-width:100%;height:auto;display:block}
+img.avatar,.hero .avatar{
+  width:108px;
+  height:108px;
+  max-width:108px;
+  max-height:108px;
+  border-radius:999px;
+  object-fit:cover;
+  border:3px solid var(--primary);
+  flex-shrink:0;
+}
+.grid,[class*="grid"]{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));
+  gap:20px;
+  align-items:stretch;
+}
+.card,[class*="card"],article{
+  background:var(--surface);
+  color:var(--on-bg);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:20px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:12px;
+  min-width:0;
+  box-shadow:0 6px 20px rgba(0,0,0,.06);
+}
+.card p,[class*="card"] p,article p{
+  color:var(--on-bg);
+  opacity:.9;
+  font-size:.94rem;
+  line-height:1.6;
+  margin-bottom:0;
+}
+.chips,.skills-list,[class*="skill"] ul,[class*="chip"] ul{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:0;
+  margin:0;
+  list-style:none;
+}
+.chip,.badge,.tag,.pill,[class*="chip"],[class*="badge"],[class*="tag"],[class*="pill"]{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  width:fit-content;
+  max-width:100%;
+  padding:6px 13px;
+  border-radius:999px;
+  font-size:.82rem;
+  font-weight:600;
+  line-height:1.2;
+  background:color-mix(in srgb,var(--secondary) 15%,var(--surface));
+  color:var(--on-bg);
+  border:1px solid color-mix(in srgb,var(--secondary) 38%,var(--border));
+}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+.btn,button,[type="submit"]{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:fit-content;
+  max-width:100%;
+  padding:11px 20px;
+  border-radius:12px;
+  border:0;
+  background:var(--primary);
+  color:var(--on-primary);
+  font:600 .92rem/1.2 inherit;
+  cursor:pointer;
+  text-decoration:none;
+}
+.btn:hover,button:hover,[type="submit"]:hover{opacity:.92;text-decoration:none}
+form{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:14px;
+  width:100%;
+  max-width:600px;
+  margin-top:16px;
+  padding:22px;
+  border-radius:16px;
+  border:1px solid var(--border);
+  background:var(--surface);
+}
+label{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:6px;
+  width:100%;
+  font-size:.88rem;
+  font-weight:600;
+  color:var(--on-bg);
+}
+input,textarea,select{
+  width:100%;
+  max-width:100%;
+  padding:11px 14px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  color:var(--on-bg);
+  font:400 .94rem/1.4 inherit;
+}
+textarea{min-height:110px;resize:vertical}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+  outline:3px solid var(--secondary);
+  outline-offset:2px;
+}
+footer{
+  padding-top:28px;
+  padding-bottom:36px;
+  text-align:center;
+  font-size:.85rem;
+  color:var(--muted);
+  border-top:1px solid var(--border);
+}
+`;
+
+// ---- security policy ----
 const DOCUMENT_CSP = [
   "default-src 'none'",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
@@ -53,6 +257,7 @@ const DOCUMENT_CSP = [
   "frame-src 'none'",
 ].join("; ");
 
+// Headers for the public /p/<slug> route. `sandbox` gives the page a unique origin.
 const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": `${DOCUMENT_CSP}; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox`,
@@ -61,6 +266,7 @@ const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   "Cache-Control": "public, max-age=60",
 });
 
+// ---- assembly ----
 function extractBody(html) {
   const source = String(html || "");
   const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(source);
@@ -88,6 +294,7 @@ function buildDocument({ title, html, css, js, primaryColor, secondaryColor, bac
 <title>${escapeHtml(title || "Portfolio")}</title>
 <style>${safeCss}</style>
 <style id="theme-colors">${themeCss({ primaryColor, secondaryColor, backgroundColor })}</style>
+<style id="page-layout-shell">${PAGE_LAYOUT_CSS}</style>
 </head>
 <body>
 ${extractBody(html)}
