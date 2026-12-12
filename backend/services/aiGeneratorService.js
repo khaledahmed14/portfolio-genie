@@ -24,6 +24,11 @@ function pickNextBackupVariantIndex() {
   return lastBackupVariantIndex;
 }
 
+function isAiGenerationDisabled() {
+  const raw = String(process.env.DISABLE_AI_GENERATION || "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+
 let cachedDispatcher = null;
 async function getAiDispatcher() {
   if (cachedDispatcher) return cachedDispatcher;
@@ -185,6 +190,10 @@ function parseRetryAfterMs(errText) {
   return val * 1000;
 }
 
+function isJsonValidateFailedError(errText) {
+  return /json_validate_failed|failed to validate json/i.test(String(errText || ""));
+}
+
 async function requestAI(provider, url, options) {
   const dispatcher = await getAiDispatcher();
   const maxAttempts = 2;
@@ -225,10 +234,13 @@ async function requestAI(provider, url, options) {
           continue;
         }
 
-        throw new AppError(
+        const err = new AppError(
           `${provider} API request failed (${response.status})`,
           502,
         );
+        err.statusCodeHttp = response.status;
+        err.rawErrorText = errText;
+        throw err;
       }
 
       try {
@@ -262,6 +274,27 @@ async function requestAI(provider, url, options) {
   }
 }
 
+async function postGroqChat({ groqApiKey, groqModel, messages, temperature, maxCompletionTokens, useJsonMode }) {
+  const payload = {
+    model: groqModel,
+    temperature,
+    max_completion_tokens: maxCompletionTokens,
+    messages,
+  };
+  if (useJsonMode) {
+    payload.response_format = { type: "json_object" };
+  }
+
+  return requestAI("Groq", GROQ_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${groqApiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 async function callOpenAI(userPrompt) {
   const data = await requestAI("OpenAI", OPENAI_URL, {
     method: "POST",
@@ -287,24 +320,36 @@ async function callGroq(userPrompt) {
   const groqApiKey = configEnv.ai?.groqApiKey || process.env.GROQ_API_KEY;
   const groqModel =
     configEnv.ai?.groqModel || process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
+  const messages = [
+    { role: "system", content: systemInstruction },
+    { role: "user", content: userPrompt },
+  ];
 
-  const data = await requestAI("Groq", GROQ_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${groqApiKey}`,
-    },
-    body: JSON.stringify({
-      model: groqModel,
+  let data;
+  try {
+    data = await postGroqChat({
+      groqApiKey,
+      groqModel,
+      messages,
       temperature: 0.7,
-      max_completion_tokens: 12288,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemInstruction },
-        { role: "user", content: userPrompt },
-      ],
-    }),
-  });
+      maxCompletionTokens: 12288,
+      useJsonMode: true,
+    });
+  } catch (err) {
+    if (err?.statusCodeHttp === 400 && isJsonValidateFailedError(err?.rawErrorText)) {
+      data = await postGroqChat({
+        groqApiKey,
+        groqModel,
+        messages,
+        temperature: 0.7,
+        maxCompletionTokens: 12288,
+        useJsonMode: false,
+      });
+    } else {
+      throw err;
+    }
+  }
+
   const text =
     data.choices && data.choices[0] && data.choices[0].message?.content;
   return parseModelJson(text);
@@ -423,7 +468,7 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
   const groqModel =
     configEnv.ai?.groqModel || process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
 
-  if (!groqApiKey || repos.length === 0) {
+  if (isAiGenerationDisabled() || !groqApiKey || repos.length === 0) {
     return fallback;
   }
 
@@ -450,24 +495,36 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
     ),
   ].join("\n");
 
+  const messages = [
+    { role: "system", content: enrichSystemInstruction },
+    { role: "user", content: prompt },
+  ];
+
   try {
-    const data = await requestAI("Groq", GROQ_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${groqApiKey}`,
-      },
-      body: JSON.stringify({
-        model: groqModel,
+    let data;
+    try {
+      data = await postGroqChat({
+        groqApiKey,
+        groqModel,
+        messages,
         temperature: 0.55,
-        max_completion_tokens: 1600,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: enrichSystemInstruction },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
+        maxCompletionTokens: 1600,
+        useJsonMode: true,
+      });
+    } catch (err) {
+      if (err?.statusCodeHttp === 400 && isJsonValidateFailedError(err?.rawErrorText)) {
+        data = await postGroqChat({
+          groqApiKey,
+          groqModel,
+          messages,
+          temperature: 0.55,
+          maxCompletionTokens: 1600,
+          useJsonMode: false,
+        });
+      } else {
+        throw err;
+      }
+    }
 
     const rawContent =
       data.choices && data.choices[0] && data.choices[0].message?.content;
@@ -507,11 +564,7 @@ async function enrichIntakeWithAi({ name, title, skills, repositories }) {
     });
 
     return { bio: aiBio, repositories: enrichedRepos };
-  } catch (err) {
-    console.warn(
-      "[Groq enrichIntakeWithAi] using fallback:",
-      err?.message || err,
-    );
+  } catch {
     return fallback;
   }
 }
@@ -586,7 +639,7 @@ footer{padding:32px 0;text-align:center;font-size:.86rem;opacity:.75}`;
 h2{border-bottom:3px solid var(--secondary);border-radius:0}
 .card{border-radius:6px;border-left:4px solid var(--primary);box-shadow:none}
 .card:hover{transform:translateX(3px);border-color:var(--secondary)}
-.chip{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 42%,transparent)}
+.chip{border-radius:4px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));color:var(--on-bg);border:1px solid color-mix(in srgb,var(--primary) 42%,var(--border))}
 .btn,.link-pill,form,input,textarea{border-radius:6px}
 ${BACKUP_VARIANT_OVERRIDES_CSS}`;
   }
@@ -761,6 +814,17 @@ async function generatePortfolioCode({ intake, config, repositories }) {
     config: safeConfig,
     repositories,
   });
+
+  if (isAiGenerationDisabled()) {
+    const result = buildFallback({ intake, config: safeConfig, repositories });
+    return {
+      ...result,
+      css: result.css,
+      html: enforceAvatarSrc(result.html, avatar),
+      isFallback: true,
+      usesThemeColors: /var\(\s*--(primary|secondary|bg)\b/.test(result.css),
+    };
+  }
 
   const groqApiKey = configEnv.ai?.groqApiKey || process.env.GROQ_API_KEY;
   let result;
