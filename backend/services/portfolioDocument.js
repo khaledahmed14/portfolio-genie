@@ -255,7 +255,7 @@ footer{
 }
 `;
 
-// Final override applied last in <head> so generated styles cannot squeeze the avatar or hero layout.
+// Final override applied last in <head> so layout padding never squeezes images or hero items.
 const AVATAR_LOCK_CSS = `
 section.hero,
 header.hero{
@@ -263,14 +263,25 @@ header.hero{
   align-items:center !important;
   gap:24px !important;
   flex-wrap:wrap !important;
+  padding-left:clamp(20px,4vw,44px) !important;
+  padding-right:clamp(20px,4vw,44px) !important;
 }
-section.hero > *:not(img.avatar):not(.avatar),
-header.hero > *:not(img.avatar):not(.avatar){
+section.hero > *:not(img):not(.avatar),
+header.hero > *:not(img):not(.avatar){
   flex:1 1 240px !important;
   min-width:0 !important;
   width:auto !important;
   margin-left:0 !important;
   margin-right:0 !important;
+  padding-left:0 !important;
+  padding-right:0 !important;
+}
+body img,
+body header img,
+body .hero img,
+body img.avatar,
+body .avatar{
+  padding:0 !important;
 }
 body header img,
 body .hero img,
