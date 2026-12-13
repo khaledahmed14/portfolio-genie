@@ -6,6 +6,11 @@ const router = express.Router();
 
 const SLUG = /^[a-z0-9-]{1,60}$/;
 
+const LIVE_DOCUMENT_HEADERS = Object.freeze({
+  ...PUBLIC_DOCUMENT_HEADERS,
+  "Cache-Control": "public, max-age=10, must-revalidate",
+});
+
 const notFound = (res) =>
   res
     .status(404)
@@ -21,7 +26,7 @@ router.get("/:slug", async (req, res, next) => {
     if (!portfolio || !portfolio.published || !portfolio.published.html) return notFound(res);
 
     const p = portfolio.published;
-    return res.set(PUBLIC_DOCUMENT_HEADERS).send(
+    return res.set(LIVE_DOCUMENT_HEADERS).send(
       buildDocument({
         title: p.title,
         html: p.html,
@@ -29,6 +34,7 @@ router.get("/:slug", async (req, res, next) => {
         js: p.js,
         primaryColor: p.primaryColor,
         secondaryColor: p.secondaryColor,
+        backgroundColor: p.backgroundColor,
       })
     );
   } catch (err) {

@@ -58,9 +58,8 @@ export default function PreviewPage() {
           role="status"
           className="rounded-xl border border-venom-border bg-venom-card/60 px-4 py-3 text-xs text-venom-secondary"
         >
-          This portfolio was built with the basic built-in template because no AI key is
-          configured on the server. Set <code>GEMINI_API_KEY</code> or{" "}
-          <code>OPENAI_API_KEY</code> in the backend <code>.env</code> to get AI-written content.
+          This portfolio used a backup layout style because the AI model hit a rate limit or
+          returned an invalid format. You can generate again to retry with AI.
         </p>
       )}
       {!generated.isFallback && !generated.usesThemeColors && (

@@ -89,7 +89,7 @@ function enforceAvatarSrc(html, avatar) {
 
 function guardMediaSizing(css) {
   const guard =
-    "\nhtml,body{overflow-x:hidden;max-width:100%}img{max-width:100%;height:auto}.hero .avatar,img.avatar{width:108px;height:108px;max-width:108px;max-height:108px;border-radius:999px;object-fit:cover;flex-shrink:0}.chip,.badge,.tag,.pill{display:inline-flex;align-items:center;width:fit-content;max-width:100%}";
+    "\nhtml,body{overflow-x:hidden;max-width:100%}img{max-width:100%;height:auto}.hero .avatar,img.avatar{width:104px;height:104px;min-width:104px;min-height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;object-position:center top;flex-shrink:0}.chip,.badge,.tag,.pill{display:inline-flex;align-items:center;width:fit-content;max-width:100%}";
   return `${String(css || "")}${guard}`;
 }
 
@@ -806,7 +806,7 @@ a{color:inherit;text-decoration:none;transition:all .2s ease}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 .hero{position:relative;padding:64px 0 52px;border-bottom:1px solid color-mix(in srgb,var(--on-bg) 12%,transparent)}
 .hero-inner{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-.avatar{width:104px;height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;border:3px solid var(--primary);flex-shrink:0}
+.avatar{width:104px;height:104px;min-width:104px;min-height:104px;max-width:104px;max-height:104px;border-radius:999px;object-fit:cover;object-position:center top;border:3px solid var(--primary);flex-shrink:0}
 .hero-badge{display:inline-flex;align-items:center;width:fit-content;gap:6px;padding:4px 12px;border-radius:999px;font-size:.78rem;font-weight:600;margin-bottom:10px}
 .hero h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.15;letter-spacing:-.025em;margin:0 0 8px}
 .hero p{font-size:1.05rem;margin:0;opacity:.88;max-width:64ch}

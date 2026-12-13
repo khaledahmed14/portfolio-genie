@@ -126,10 +126,13 @@ img{max-width:100%;height:auto;display:block}
 img.avatar,.hero .avatar{
   width:104px;
   height:104px;
+  min-width:104px;
+  min-height:104px;
   max-width:104px;
   max-height:104px;
   border-radius:999px;
   object-fit:cover;
+  object-position:center top;
   border:3px solid var(--primary);
   flex-shrink:0;
 }
