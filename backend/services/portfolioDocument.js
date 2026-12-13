@@ -367,6 +367,33 @@ function stripStrayNewlineLiterals(html) {
   return String(html || "").replace(/>\s*(?:\\n)+\s*</g, "><");
 }
 
+// Repairs malformed avatar src attributes that mixed a real URL with SVG/URI fragments
+// and removes leaked SVG/attribute fragments rendered as plain text.
+function cleanBrokenAvatarMarkup(html) {
+  let out = String(html || "");
+  out = out.replace(/<img\b([^>]*)>/gi, (fullTag, attrs) => {
+    const srcMatch = /\bsrc\s*=\s*"([^"]*)"/i.exec(attrs);
+    if (!srcMatch) return fullTag;
+    const rawSrc = srcMatch[1];
+    if (!/xmlns|viewBox|%3Csvg|data:image\/svg\+xml/i.test(rawSrc)) return fullTag;
+
+    const cleanUrlMatch =
+      /^(https?:\/\/[^\s"'<>]+|data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)/i.exec(
+        rawSrc.trim()
+      );
+    if (!cleanUrlMatch) return "";
+
+    const cleanedAttrs = attrs.replace(
+      /\bsrc\s*=\s*"[^"]*"/i,
+      `src="${cleanUrlMatch[1]}"`
+    );
+    return `<img${cleanedAttrs}>`;
+  });
+
+  out = out.replace(/>\s*"[^"]*(?:%3Csvg|%3C\/svg|%3Ctext|Avatar)[^<]*</gi, "><");
+  return out;
+}
+
 // ---- assembly ----
 function extractBody(html) {
   const source = String(html || "");
@@ -380,7 +407,7 @@ function extractBody(html) {
   const sanitized = inner
     .replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "")
     .replace(/<base\b[^>]*>/gi, "");
-  return stripStrayNewlineLiterals(deduplicateHeaderBio(sanitized));
+  return cleanBrokenAvatarMarkup(stripStrayNewlineLiterals(deduplicateHeaderBio(sanitized)));
 }
 
 function buildDocument({ title, html, css, js, primaryColor, secondaryColor, backgroundColor }) {
