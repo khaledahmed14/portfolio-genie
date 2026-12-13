@@ -575,8 +575,51 @@ let pdfParseModule = null;
 async function getPdfParser() {
   if (pdfParseModule) return pdfParseModule;
   const imported = await import("pdf-parse");
-  pdfParseModule = imported?.default || imported;
+  const candidate =
+    typeof imported === "function"
+      ? imported
+      : typeof imported?.default === "function"
+        ? imported.default
+        : typeof imported?.PDFParse === "function"
+          ? imported.PDFParse
+          : typeof imported?.default?.PDFParse === "function"
+            ? imported.default.PDFParse
+            : null;
+
+  if (!candidate) {
+    throw new Error("Unsupported pdf-parse export structure");
+  }
+  pdfParseModule = candidate;
   return pdfParseModule;
+}
+
+async function parsePdfBufferToText(pdfBuffer) {
+  const parser = await getPdfParser();
+  let parsedPdf;
+  try {
+    parsedPdf = await parser(pdfBuffer);
+  } catch (callErr) {
+    if (/class constructor|cannot be invoked without 'new'/i.test(String(callErr?.message || ""))) {
+      const instance = new parser({ data: pdfBuffer });
+      if (typeof instance.getText === "function") {
+        parsedPdf = await instance.getText();
+      } else if (typeof instance.load === "function") {
+        await instance.load();
+        parsedPdf = typeof instance.getText === "function" ? await instance.getText() : instance;
+      } else {
+        throw callErr;
+      }
+    } else {
+      throw callErr;
+    }
+  }
+
+  if (Array.isArray(parsedPdf?.pages)) {
+    return parsedPdf.pages
+      .map((p) => (typeof p === "string" ? p : p?.text || ""))
+      .join(" ");
+  }
+  return String(parsedPdf?.text || "");
 }
 
 const cvExtractSystemInstruction = `Extract structured portfolio data strictly from the provided CV text.
@@ -618,9 +661,8 @@ async function extractCvDataWithAi({ fileBase64 }) {
 
   let cvText = "";
   try {
-    const pdfParse = await getPdfParser();
-    const parsedPdf = await pdfParse(pdfBuffer);
-    cvText = String(parsedPdf?.text || "").replace(/\s+/g, " ").trim();
+    const rawText = await parsePdfBufferToText(pdfBuffer);
+    cvText = String(rawText || "").replace(/\s+/g, " ").trim();
   } catch (err) {
     console.error("[CV PDF parse error]:", err?.message || err);
     throw new AppError("Could not read text from the uploaded PDF file", 400);
