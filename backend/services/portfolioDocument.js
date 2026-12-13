@@ -255,8 +255,23 @@ footer{
 }
 `;
 
-// Final override applied last in <head> so generated styles cannot squeeze the avatar horizontally.
+// Final override applied last in <head> so generated styles cannot squeeze the avatar or hero layout.
 const AVATAR_LOCK_CSS = `
+section.hero,
+header.hero{
+  display:flex !important;
+  align-items:center !important;
+  gap:24px !important;
+  flex-wrap:wrap !important;
+}
+section.hero > *:not(img.avatar):not(.avatar),
+header.hero > *:not(img.avatar):not(.avatar){
+  flex:1 1 260px !important;
+  min-width:0 !important;
+  width:auto !important;
+  margin-left:0 !important;
+  margin-right:0 !important;
+}
 body header img,
 body .hero img,
 body img.avatar,
