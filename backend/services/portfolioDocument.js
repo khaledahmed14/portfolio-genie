@@ -56,7 +56,8 @@ function themeCss({ primaryColor, secondaryColor, backgroundColor }) {
     : "#475569";
 
   return [
-    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};`, `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)};`,
+    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};`,
+    `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)};`,
     `--surface:${surface};--surface-alt:${surfaceAlt};--border:${borderCol};--muted:${mutedText}}`,
   ].join("");
 }
@@ -388,3 +389,17 @@ function buildDocument({ title, html, css, js, primaryColor, secondaryColor, bac
 <style id="avatar-lock">${AVATAR_LOCK_CSS}</style>
 </head>
 <body>
+${extractBody(html)}
+<script>${safeJs}</script>
+</body>
+</html>`;
+}
+
+module.exports = {
+  buildDocument,
+  themeCss,
+  onColor,
+  escapeHtml,
+  PUBLIC_DOCUMENT_HEADERS,
+  DOCUMENT_CSP,
+};
