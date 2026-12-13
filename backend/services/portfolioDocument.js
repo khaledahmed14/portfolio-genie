@@ -255,6 +255,26 @@ footer{
 }
 `;
 
+// Final override applied last in <head> so generated styles cannot squeeze the avatar horizontally.
+const AVATAR_LOCK_CSS = `
+body header img,
+body .hero img,
+body img.avatar,
+body .avatar{
+  width:104px !important;
+  height:104px !important;
+  min-width:104px !important;
+  max-width:104px !important;
+  min-height:104px !important;
+  max-height:104px !important;
+  aspect-ratio:1 / 1 !important;
+  border-radius:999px !important;
+  object-fit:cover !important;
+  object-position:center top !important;
+  flex:0 0 104px !important;
+}
+`;
+
 // ---- security policy ----
 const DOCUMENT_CSP = [
   "default-src 'none'",
@@ -344,6 +364,7 @@ function buildDocument({ title, html, css, js, primaryColor, secondaryColor, bac
 <style>${safeCss}</style>
 <style id="theme-colors">${themeCss({ primaryColor, secondaryColor, backgroundColor })}</style>
 <style id="page-layout-shell">${PAGE_LAYOUT_CSS}</style>
+<style id="avatar-lock">${AVATAR_LOCK_CSS}</style>
 </head>
 <body>
 ${extractBody(html)}
