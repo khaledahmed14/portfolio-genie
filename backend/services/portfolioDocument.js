@@ -56,8 +56,7 @@ function themeCss({ primaryColor, secondaryColor, backgroundColor }) {
     : "#475569";
 
   return [
-    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};`,
-    `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)};`,
+    `:root{--primary:${primary};--secondary:${secondary};--bg:${bg};`, `--on-primary:${onColor(primary)};--on-secondary:${onColor(secondary)};--on-bg:${onColor(bg)};`,
     `--surface:${surface};--surface-alt:${surfaceAlt};--border:${borderCol};--muted:${mutedText}}`,
   ].join("");
 }
@@ -266,7 +265,7 @@ header.hero{
 }
 section.hero > *:not(img.avatar):not(.avatar),
 header.hero > *:not(img.avatar):not(.avatar){
-  flex:1 1 260px !important;
+  flex:1 1 240px !important;
   min-width:0 !important;
   width:auto !important;
   margin-left:0 !important;
@@ -286,7 +285,9 @@ body .avatar{
   border-radius:999px !important;
   object-fit:cover !important;
   object-position:center top !important;
-  flex:0 0 104px !important;
+  flex-grow:0 !important;
+  flex-shrink:0 !important;
+  flex-basis:104px !important;
 }
 `;
 
@@ -349,6 +350,11 @@ function deduplicateHeaderBio(html) {
   return out;
 }
 
+// Removes stray literal "\n" sequences sitting as raw text between HTML tags.
+function stripStrayNewlineLiterals(html) {
+  return String(html || "").replace(/>\s*(?:\\n)+\s*</g, "><");
+}
+
 // ---- assembly ----
 function extractBody(html) {
   const source = String(html || "");
@@ -362,7 +368,7 @@ function extractBody(html) {
   const sanitized = inner
     .replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "")
     .replace(/<base\b[^>]*>/gi, "");
-  return deduplicateHeaderBio(sanitized);
+  return stripStrayNewlineLiterals(deduplicateHeaderBio(sanitized));
 }
 
 function buildDocument({ title, html, css, js, primaryColor, secondaryColor, backgroundColor }) {
@@ -382,17 +388,3 @@ function buildDocument({ title, html, css, js, primaryColor, secondaryColor, bac
 <style id="avatar-lock">${AVATAR_LOCK_CSS}</style>
 </head>
 <body>
-${extractBody(html)}
-<script>${safeJs}</script>
-</body>
-</html>`;
-}
-
-module.exports = {
-  buildDocument,
-  themeCss,
-  onColor,
-  escapeHtml,
-  PUBLIC_DOCUMENT_HEADERS,
-  DOCUMENT_CSP,
-};
