@@ -1,5 +1,6 @@
 import { api } from "./apiClient";
 import type {
+  ExperienceItem,
   IntakeData,
   PortfolioConfig,
   PortfolioDto,
@@ -27,6 +28,18 @@ export interface EnrichIntakeResponse {
   repositories: Repository[];
 }
 
+export interface ParsedCvData {
+  name: string;
+  title: string;
+  bio: string;
+  skills: string[];
+  experiences: ExperienceItem[];
+  email: string;
+  linkedin: string;
+  twitter: string;
+  website: string;
+}
+
 // Generating calls an AI model. The server allows it up to 60 s, so wait longer than that.
 const GENERATE_TIMEOUT_MS = 3000_000;
 
@@ -35,6 +48,16 @@ export async function enrichIntake(payload: EnrichIntakeInput): Promise<EnrichIn
   const { data } = await api.post<EnrichIntakeResponse>("/portfolio/enrich-intake", payload, {
     timeoutMs: GENERATE_TIMEOUT_MS,
   });
+  return data;
+}
+
+/** POST /portfolio/parse-cv -> extracts structured intake data from a PDF CV */
+export async function parseCvPdf(fileBase64: string): Promise<ParsedCvData> {
+  const { data } = await api.post<ParsedCvData>(
+    "/portfolio/parse-cv",
+    { fileBase64 },
+    { timeoutMs: GENERATE_TIMEOUT_MS }
+  );
   return data;
 }
 

@@ -12,6 +12,7 @@ const router = express.Router();
 router.use(authMiddleware);
 
 router.post("/enrich-intake", generateLimiter, controller.enrichIntake);
+router.post("/parse-cv", generateLimiter, controller.parseCv);
 router.post("/", validate(createPortfolioSchema), controller.createPortfolio);
 router.get("/", controller.listPortfolios);
 router.get("/:id", controller.getPortfolio);

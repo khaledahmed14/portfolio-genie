@@ -5,6 +5,7 @@ const Portfolio = require("../model/portfolioModel");
 const {
   generatePortfolioCode,
   enrichIntakeWithAi,
+  extractCvDataWithAi,
 } = require("../services/aiGeneratorService");
 const { withConfigDefaults } = require("../services/portfolioDefaults");
 const { toClient } = require("../services/portfolioPresenter");
@@ -104,6 +105,29 @@ async function enrichIntake(req, res, next) {
     });
 
     return sendResponse(res, 200, "Intake enriched", enriched);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// POST /portfolio/parse-cv
+async function parseCv(req, res, next) {
+  try {
+    const { fileBase64 } = req.body || {};
+    if (typeof fileBase64 !== "string" || !fileBase64.trim()) {
+      return next(new AppError("Please upload a valid PDF CV file", 400));
+    }
+
+    const normalizedBase64 = fileBase64.includes(",")
+      ? fileBase64.split(",").pop()
+      : fileBase64;
+
+    if (normalizedBase64.length > 7_000_000) {
+      return next(new AppError("CV PDF file size must be 5 MB or smaller", 400));
+    }
+
+    const parsed = await extractCvDataWithAi({ fileBase64: normalizedBase64 });
+    return sendResponse(res, 200, "CV parsed successfully", parsed);
   } catch (err) {
     return next(err);
   }
@@ -303,6 +327,7 @@ async function deletePortfolio(req, res, next) {
 
 module.exports = {
   enrichIntake,
+  parseCv,
   createPortfolio,
   listPortfolios,
   getPortfolio,
